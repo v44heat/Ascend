@@ -1,0 +1,30 @@
+import { useCallback, useState } from 'react';
+import { CommandPalette } from '../../features/search/CommandPalette';
+import { useShortcuts } from '../../lib/useShortcuts';
+import { useNavigation } from '../../stores/navigation';
+import { Header } from './Header';
+import { PageContent } from './PageContent';
+import { Sidebar } from './Sidebar';
+
+export function AppShell() {
+  const page = useNavigation((state) => state.page);
+  const [searching, setSearching] = useState(false);
+  const toggleSearch = useCallback(() => setSearching((value) => !value), []);
+  useShortcuts(toggleSearch);
+
+  return (
+    <div className="flex min-h-0 flex-1">
+      <Sidebar />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <Header onSearch={toggleSearch} />
+        {/* Keyed by page so each page starts at the top and fades in. */}
+        <main key={page} className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto w-full max-w-6xl p-6 page-enter">
+            <PageContent page={page} />
+          </div>
+        </main>
+      </div>
+      {searching && <CommandPalette onClose={() => setSearching(false)} />}
+    </div>
+  );
+}
