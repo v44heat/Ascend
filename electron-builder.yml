@@ -1,0 +1,14 @@
+# Phase 1 packages an unpacked development build (npm run package:dev).
+# The Windows installer and application icon are configured in Phase 10.
+appId: com.ascend.desktop
+productName: ASCEND
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**
+  - package.json
+asar: true
+npmRebuild: false
+win:
+  target: dir
