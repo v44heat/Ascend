@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { prioritySchema } from './tasks';
 
 export const themePreferenceSchema = z.enum(['dark', 'light', 'system']);
 export type ThemePreference = z.infer<typeof themePreferenceSchema>;
@@ -6,6 +7,8 @@ export type ThemePreference = z.infer<typeof themePreferenceSchema>;
 export const settingsSchema = z.strictObject({
   theme: themePreferenceSchema,
   sidebarCollapsed: z.boolean(),
+  defaultPriority: prioritySchema,
+  taskView: z.enum(['list', 'board']),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 
@@ -20,4 +23,6 @@ export type SettingsPatch = z.infer<typeof settingsPatchSchema>;
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   theme: 'dark',
   sidebarCollapsed: false,
+  defaultPriority: 'medium',
+  taskView: 'list',
 });

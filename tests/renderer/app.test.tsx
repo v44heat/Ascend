@@ -3,18 +3,82 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
+import { openDatabase, type Db } from '../../src/main/db/database';
+import { createHandler } from '../../src/main/ipc/create-handler';
+import { CategoryRepository } from '../../src/main/repositories/category-repository';
+import { CategoryService } from '../../src/main/services/category-service';
+import { TaskService } from '../../src/main/services/task-service';
 import { App } from '../../src/renderer/src/App';
 import { useNavigation } from '../../src/renderer/src/stores/navigation';
 import { useSettings } from '../../src/renderer/src/stores/settings';
+import { useTasks } from '../../src/renderer/src/stores/tasks';
+import { useTaskView } from '../../src/renderer/src/stores/taskView';
 import { useToasts } from '../../src/renderer/src/stores/toasts';
 import type { AscendApi } from '../../src/shared/ipc';
 import { DEFAULT_SETTINGS, type Settings } from '../../src/shared/settings';
+import {
+  categoryInputSchema,
+  categoryUpdateSchema,
+  idSchema,
+  subtaskToggleSchema,
+  taskInputSchema,
+  taskStatusChangeSchema,
+  taskUpdateSchema,
+} from '../../src/shared/tasks';
+import { taskInput } from '../support';
+
+let db: Db;
+let service: TaskService;
+
+/** The task side of the bridge runs the real validation, services and an in-memory database. */
+function createTaskBridge() {
+  db = openDatabase(':memory:');
+  service = new TaskService(db);
+  const categories = new CategoryService(new CategoryRepository(db));
+  const call = <S extends z.ZodType, R>(schema: S, run: (input: z.output<S>) => R) => {
+    const handler = createHandler({ schema, isTrustedSender: () => true, run });
+    return (payload?: unknown) => handler('test', payload);
+  };
+  const none = z.undefined();
+  const list = call(none, () => ({ tasks: service.list(), categories: categories.list() }));
+  const create = call(taskInputSchema, (input) => service.create(input));
+  const update = call(taskUpdateSchema, ({ id, input }) => service.update(id, input));
+  const setStatus = call(taskStatusChangeSchema, ({ id, status }) => service.setStatus(id, status));
+  const remove = call(idSchema, (id) => service.delete(id));
+  const restore = call(idSchema, (id) => service.restore(id));
+  const toggle = call(subtaskToggleSchema, (v) => service.toggleSubtask(v.subtaskId, v.done));
+  const history = call(idSchema, (id) => service.history(id));
+  const addCategory = call(categoryInputSchema, (input) => categories.create(input));
+  const editCategory = call(categoryUpdateSchema, (v) => categories.update(v.id, v.input));
+  const removeCategory = call(idSchema, (id) => categories.delete(id));
+  const summary = call(none, () => service.summary());
+  return {
+    tasks: {
+      list: () => list(),
+      create: (input) => create(input),
+      update: (id, input) => update({ id, input }),
+      setStatus: (id, status) => setStatus({ id, status }),
+      delete: (id) => remove(id),
+      restore: (id) => restore(id),
+      toggleSubtask: (subtaskId, done) => toggle({ subtaskId, done }),
+      history: (id) => history(id),
+    },
+    categories: {
+      create: (input) => addCategory(input),
+      update: (id, input) => editCategory({ id, input }),
+      delete: (id) => removeCategory(id),
+    },
+    activity: { summary: () => summary() },
+  } satisfies Pick<AscendApi, 'tasks' | 'categories' | 'activity'>;
+}
 
 /** A stand-in for the preload bridge that behaves like the main process. */
 function createBridge() {
   let stored: Settings = { ...DEFAULT_SETTINGS };
   const ok = <T,>(data: T) => Promise.resolve({ ok: true as const, data });
   return {
+    ...createTaskBridge(),
     platform: 'win32',
     settings: {
       get: vi.fn(() => ok(stored)),
@@ -34,6 +98,7 @@ function createBridge() {
           platform: 'win32',
           arch: 'x64',
           dataDirectory: 'C:\\data',
+          databasePath: 'C:\\data\\ascend.db',
           isPackaged: false,
         }),
       ),
@@ -54,8 +119,14 @@ beforeEach(() => {
   useSettings.setState({ status: 'loading', settings: { ...DEFAULT_SETTINGS }, error: null });
   useNavigation.setState({ page: 'overview' });
   useToasts.setState({ toasts: [] });
+  useTasks.setState({ status: 'loading', tasks: [], categories: [], error: null });
+  useTaskView.getState().clearFilters();
+  useTaskView.setState((state) => ({ editor: null, filters: { ...state.filters, view: 'open' } }));
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  db.close();
+});
 
 async function start() {
   const user = userEvent.setup();
@@ -149,5 +220,147 @@ describe('ASCEND shell', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Bridge unavailable');
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('navigation', { name: 'Main' })).toBeInTheDocument();
+  });
+});
+
+describe('tasks', () => {
+  const openTasks = async () => {
+    const user = await start();
+    await user.keyboard('{Control>}2{/Control}');
+    return user;
+  };
+  const editor = () => screen.getByRole('dialog', { name: /task$/ });
+
+  it('adds a task with a subtask and stores it', async () => {
+    const user = await openTasks();
+    await user.click(await screen.findByRole('button', { name: 'Add a task' }));
+    await user.type(within(editor()).getByLabelText('Title'), 'Revise networking');
+    await user.selectOptions(within(editor()).getByLabelText('Priority'), 'high');
+    await user.type(within(editor()).getByLabelText('New subtask'), 'Read notes{Enter}');
+    await user.click(within(editor()).getByRole('button', { name: 'Add task' }));
+    expect(await screen.findByRole('list', { name: 'Tasks' })).toHaveTextContent(
+      'Revise networking',
+    );
+    expect(service.list()[0]).toMatchObject({
+      priority: 'high',
+      subtasks: [{ title: 'Read notes', done: false }],
+    });
+  });
+
+  it('shows validation messages and saves nothing', async () => {
+    const user = await start();
+    await user.keyboard('{Control>}n{/Control}');
+    await user.click(await screen.findByRole('button', { name: 'Add task' }));
+    expect(await screen.findByText('Enter a title.')).toBeInTheDocument();
+    expect(service.list()).toHaveLength(0);
+  });
+
+  it('warns before discarding typed changes', async () => {
+    const user = await start();
+    await user.keyboard('{Control>}n{/Control}');
+    await user.type(within(editor()).getByLabelText('Title'), 'Draft');
+    await user.keyboard('{Escape}');
+    const confirm = screen.getByRole('dialog', { name: 'Discard your changes?' });
+    await user.click(within(confirm).getByRole('button', { name: 'Cancel' }));
+    expect(within(editor()).getByLabelText('Title')).toHaveValue('Draft');
+  });
+
+  it('edits an existing task', async () => {
+    service.create(taskInput({ title: 'Old name', dueDate: '2030-01-01' }));
+    const user = await openTasks();
+    await user.click(await screen.findByRole('button', { name: /^Old name/ }));
+    const title = within(editor()).getByLabelText('Title');
+    expect(within(editor()).getByLabelText('Due date')).toHaveValue('2030-01-01');
+    await user.clear(title);
+    await user.type(title, 'New name{Control>}{Enter}{/Control}');
+    expect(await screen.findByRole('button', { name: /^New name/ })).toBeInTheDocument();
+    expect(service.list()).toHaveLength(1);
+  });
+
+  it('completes a task, shows it on the overview and can undo', async () => {
+    service.create(taskInput({ title: 'Submit form' }));
+    const user = await openTasks();
+    await user.click(await screen.findByRole('button', { name: 'Complete Submit form' }));
+    expect(await screen.findByText('No tasks here')).toBeInTheDocument();
+    await user.keyboard('{Control>}1{/Control}');
+    expect(screen.getByRole('list', { name: 'Task summary' })).toHaveTextContent(
+      '1Completed today',
+    );
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    await vi.waitFor(() => expect(service.list()[0]!.status).toBe('pending'));
+  });
+
+  it('confirms deletion and can undo it', async () => {
+    service.create(taskInput({ title: 'Temporary' }));
+    const user = await openTasks();
+    await user.click(await screen.findByRole('button', { name: 'Delete Temporary' }));
+    await user.click(screen.getByRole('button', { name: 'Delete task' }));
+    expect(await screen.findByText('Add your first task')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByRole('list', { name: 'Tasks' })).toHaveTextContent('Temporary');
+  });
+
+  it('filters by search and switches to the board', async () => {
+    service.create(taskInput({ title: 'Alpha' }));
+    service.create(taskInput({ title: 'Bravo' }));
+    const user = await openTasks();
+    await user.type(await screen.findByLabelText('Search tasks'), 'brav');
+    expect(screen.queryByRole('button', { name: /^Alpha/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Board' }));
+    expect(bridge.settings.update).toHaveBeenCalledWith({ taskView: 'board' });
+    await user.selectOptions(screen.getByLabelText('Move Bravo'), 'in_progress');
+    expect(
+      await within(screen.getByRole('region', { name: 'In progress tasks' })).findByText('Bravo'),
+    ).toBeInTheDocument();
+  });
+
+  it('creates a category from the editor and assigns it', async () => {
+    const user = await start();
+    await user.keyboard('{Control>}n{/Control}');
+    await user.type(within(editor()).getByLabelText('Title'), 'Lab');
+    await user.click(screen.getByRole('button', { name: 'Manage categories' }));
+    await user.type(screen.getByLabelText('New category name'), 'University{Enter}');
+    await user.click(await screen.findByRole('button', { name: 'Done' }));
+    await user.selectOptions(within(editor()).getByLabelText('Category'), 'University');
+    await user.click(within(editor()).getByRole('button', { name: 'Add task' }));
+    await vi.waitFor(() => expect(service.list()[0]?.categoryId).toBeTruthy());
+  });
+
+  it('opens a new task from search', async () => {
+    const user = await start();
+    await user.keyboard('{Control>}k{/Control}');
+    await user.type(screen.getByRole('combobox'), 'new task{Enter}');
+    expect(await screen.findByRole('dialog', { name: 'New task' })).toBeInTheDocument();
+    expect(within(editor()).getByLabelText('Title')).toHaveFocus();
+  });
+
+  it('does not report a stored change as failed when the refresh fails', async () => {
+    const user = await openTasks();
+    await user.keyboard('{Control>}n{/Control}');
+    await user.type(within(editor()).getByLabelText('Title'), 'Stored once');
+    vi.spyOn(bridge.tasks, 'list').mockRejectedValueOnce(new Error('Read failed'));
+    await user.click(within(editor()).getByRole('button', { name: 'Add task' }));
+    expect(await screen.findByText(/Your change was saved/)).toBeInTheDocument();
+    expect(screen.queryByText('Task not saved')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(service.list()).toHaveLength(1);
+  });
+
+  it('copes with deleting the category chosen in the editor and filter', async () => {
+    const user = await openTasks();
+    await user.keyboard('{Control>}n{/Control}');
+    await user.type(within(editor()).getByLabelText('Title'), 'Essay');
+    await user.click(screen.getByRole('button', { name: 'Manage categories' }));
+    await user.type(screen.getByLabelText('New category name'), 'Temp{Enter}');
+    await user.click(await screen.findByRole('button', { name: 'Done' }));
+    await user.selectOptions(within(editor()).getByLabelText('Category'), 'Temp');
+    useTaskView.getState().setFilters({ category: useTasks.getState().categories[0]!.id });
+    await user.click(screen.getByRole('button', { name: 'Manage categories' }));
+    await user.click(screen.getByRole('button', { name: 'Delete Temp' }));
+    await user.click(screen.getByRole('button', { name: 'Delete category' }));
+    await vi.waitFor(() => expect(useTaskView.getState().filters.category).toBe('any'));
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    await user.click(within(editor()).getByRole('button', { name: 'Add task' }));
+    await vi.waitFor(() => expect(service.list()[0]?.categoryId).toBeNull());
   });
 });

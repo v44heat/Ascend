@@ -1,4 +1,14 @@
 import type { Settings, SettingsPatch } from './settings';
+import type {
+  ActivityEntry,
+  ActivitySummary,
+  Category,
+  CategoryInput,
+  Task,
+  TaskInput,
+  TaskSnapshot,
+  TaskStatus,
+} from './tasks';
 
 /** The complete list of IPC channels. Nothing outside this list is reachable from the renderer. */
 export const IPC = {
@@ -6,11 +16,23 @@ export const IPC = {
   settingsUpdate: 'settings:update',
   settingsReset: 'settings:reset',
   appGetInfo: 'app:get-info',
+  tasksList: 'tasks:list',
+  tasksCreate: 'tasks:create',
+  tasksUpdate: 'tasks:update',
+  tasksSetStatus: 'tasks:set-status',
+  tasksDelete: 'tasks:delete',
+  tasksRestore: 'tasks:restore',
+  tasksToggleSubtask: 'tasks:toggle-subtask',
+  tasksHistory: 'tasks:history',
+  categoriesCreate: 'categories:create',
+  categoriesUpdate: 'categories:update',
+  categoriesDelete: 'categories:delete',
+  activitySummary: 'activity:summary',
 } as const;
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC];
 
-export type IpcErrorCode = 'INVALID_REQUEST' | 'FORBIDDEN' | 'INTERNAL';
+export type IpcErrorCode = 'INVALID_REQUEST' | 'FORBIDDEN' | 'NOT_FOUND' | 'CONFLICT' | 'INTERNAL';
 
 export type IpcResult<T> =
   { ok: true; data: T } | { ok: false; error: { code: IpcErrorCode; message: string } };
@@ -24,6 +46,7 @@ export interface AppInfo {
   platform: string;
   arch: string;
   dataDirectory: string;
+  databasePath: string;
   isPackaged: boolean;
 }
 
@@ -37,6 +60,24 @@ export interface AscendApi {
   };
   app: {
     getInfo: () => Promise<IpcResult<AppInfo>>;
+  };
+  tasks: {
+    list: () => Promise<IpcResult<TaskSnapshot>>;
+    create: (input: TaskInput) => Promise<IpcResult<Task>>;
+    update: (id: string, input: TaskInput) => Promise<IpcResult<Task>>;
+    setStatus: (id: string, status: TaskStatus) => Promise<IpcResult<Task>>;
+    delete: (id: string) => Promise<IpcResult<null>>;
+    restore: (id: string) => Promise<IpcResult<Task>>;
+    toggleSubtask: (subtaskId: string, done: boolean) => Promise<IpcResult<null>>;
+    history: (id: string) => Promise<IpcResult<ActivityEntry[]>>;
+  };
+  categories: {
+    create: (input: CategoryInput) => Promise<IpcResult<Category>>;
+    update: (id: string, input: CategoryInput) => Promise<IpcResult<Category>>;
+    delete: (id: string) => Promise<IpcResult<null>>;
+  };
+  activity: {
+    summary: () => Promise<IpcResult<ActivitySummary>>;
   };
 }
 

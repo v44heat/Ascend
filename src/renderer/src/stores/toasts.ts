@@ -7,6 +7,7 @@ export interface Toast {
   tone: ToastTone;
   title: string;
   detail?: string;
+  action?: { label: string; run: () => void };
 }
 
 interface ToastState {

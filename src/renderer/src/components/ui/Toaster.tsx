@@ -15,7 +15,7 @@ function ToastItem({ toast }: { toast: Toast }) {
   // Errors stay until dismissed; other messages leave on their own unless being read.
   useEffect(() => {
     if (paused || toast.tone === 'error') return;
-    const timer = window.setTimeout(() => dismiss(toast.id), 4000);
+    const timer = window.setTimeout(() => dismiss(toast.id), toast.action ? 8000 : 4000);
     return () => window.clearTimeout(timer);
   }, [paused, toast, dismiss]);
 
@@ -30,6 +30,18 @@ function ToastItem({ toast }: { toast: Toast }) {
       <div className="min-w-0 flex-1">
         <p className="text-[13px] font-medium">{toast.title}</p>
         {toast.detail && <p className="mt-0.5 text-[13px] text-muted">{toast.detail}</p>}
+        {toast.action && (
+          <button
+            type="button"
+            onClick={() => {
+              dismiss(toast.id);
+              toast.action?.run();
+            }}
+            className="mt-1 text-[13px] font-semibold text-accent-ink hover:underline"
+          >
+            {toast.action.label}
+          </button>
+        )}
       </div>
       <button
         type="button"

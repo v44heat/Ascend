@@ -129,6 +129,17 @@
   animation: pop-enter 130ms ease-out;
 }
 
+@utility drawer-enter {
+  animation: drawer-enter 180ms ease-out;
+}
+
+@keyframes drawer-enter {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+
 @keyframes page-enter {
   from {
     opacity: 0;

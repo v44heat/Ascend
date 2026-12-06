@@ -2,12 +2,13 @@ import { BellRing, ListChecks, Plus, Repeat, Target, type LucideIcon } from 'luc
 import type { KeyboardEvent } from 'react';
 import type { PageId } from '../../navigation';
 import { useNavigation } from '../../stores/navigation';
+import { useTaskView } from '../../stores/taskView';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { Popover } from '../ui/Popover';
 
-const ITEMS: { label: string; icon: LucideIcon; page: PageId; phase: number }[] = [
-  { label: 'Task', icon: ListChecks, page: 'tasks', phase: 2 },
+// Modules that cannot create records yet open their page instead.
+const PLANNED: { label: string; icon: LucideIcon; page: PageId; phase: number }[] = [
   { label: 'Reminder', icon: BellRing, page: 'reminders', phase: 3 },
   { label: 'Goal or project', icon: Target, page: 'projects', phase: 4 },
   { label: 'Habit', icon: Repeat, page: 'habits', phase: 5 },
@@ -24,6 +25,7 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
 
 export function QuickAdd() {
   const navigate = useNavigation((state) => state.navigate);
+  const openEditor = useTaskView((state) => state.openEditor);
   return (
     <Popover
       label="Quick add"
@@ -37,14 +39,26 @@ export function QuickAdd() {
     >
       {(close) => (
         <div onKeyDown={moveFocus}>
-          <p className="px-2.5 pt-1.5 pb-2 text-xs text-muted">
-            Creating items is added module by module. Open one to see its plan.
+          <button
+            type="button"
+            autoFocus
+            onClick={() => {
+              close();
+              openEditor(null);
+            }}
+            className="flex h-9 w-full items-center gap-3 rounded-lg px-2.5 text-[13px] font-medium hover:bg-raised"
+          >
+            <ListChecks size={15} className="text-accent-ink" aria-hidden />
+            <span className="flex-1 text-left">New task</span>
+            <kbd className="font-sans text-xs text-faint">Ctrl N</kbd>
+          </button>
+          <p className="mt-1 border-t border-line px-2.5 pt-2 pb-1 text-xs text-muted">
+            Coming in later phases
           </p>
-          {ITEMS.map(({ label, icon: Icon, page, phase }, index) => (
+          {PLANNED.map(({ label, icon: Icon, page, phase }) => (
             <button
               key={page}
               type="button"
-              autoFocus={index === 0}
               onClick={() => {
                 navigate(page);
                 close();

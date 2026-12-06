@@ -8,17 +8,23 @@ Renderer (React, sandboxed)
 Preload (contextBridge)
    │  ipcRenderer.invoke
 Main process
-   ├─ ipc/        sender check → Zod validation → operation → safe result
-   └─ services/   business logic and persistence
+   ├─ ipc/            sender check → Zod validation → operation → safe result
+   ├─ services/       business rules, one transaction per change
+   ├─ repositories/   all SQL
+   └─ db/             connection, integrity check, migrations
+          │
+       ascend.db (SQLite)
 ```
 
 ## Layout
 
 | Path                          | Contents                                               |
 | ----------------------------- | ------------------------------------------------------ |
-| `src/shared/`                 | IPC contract, Zod schemas, CSP. Imported by all sides  |
+| `src/shared/`                 | IPC contract, Zod schemas, date helpers, CSP           |
 | `src/main/`                   | App lifecycle, window, security, protocol, IPC         |
-| `src/main/services/`          | Main-process services                                  |
+| `src/main/db/`                | Opening the database and its migrations                |
+| `src/main/repositories/`      | Parameterised SQL, row mapping                         |
+| `src/main/services/`          | Business rules                                         |
 | `src/preload/`                | The restricted bridge                                  |
 | `src/renderer/src/components` | Design system (`ui/`), shell (`layout/`), brand        |
 | `src/renderer/src/features`   | One folder per application feature                     |
@@ -34,15 +40,57 @@ Main process
   production. The dev server policy is relaxed only for Vite's hot reload.
 - Navigation away from the app, new windows, webviews and web permissions are denied.
 - The Chromium spell checker is disabled because it downloads dictionaries from Google.
-- Every IPC call verifies the sender's URL and validates its payload. Internal error text is logged
-  in the main process and never returned to the renderer.
+- Every IPC call verifies the sender's URL and validates its payload. Expected failures (not found,
+  conflict) return a readable message. Other error text is logged in the main process and never
+  returned to the renderer.
+- The database is only reachable through named operations. All values are bound as SQL parameters.
 
 ## Adding an operation
 
 1. Add the channel and types in `src/shared/ipc.ts`, and a Zod schema for its input.
-2. Implement it in a service under `src/main/services/`.
+2. Implement it in a service under `src/main/services/`, with SQL in a repository.
 3. Register it in `src/main/ipc/register.ts`.
 4. Expose it in `src/preload/index.ts`.
+
+## Persistence
+
+SQLite is the source of truth. The renderer keeps a copy for display and reads it again after every
+change.
+
+**Opening.** An existing database must pass `quick_check`. It runs in WAL mode with
+`synchronous = FULL` and foreign keys on. A file that fails the check, or was written by a newer
+version of ASCEND, is left untouched and the app explains why it cannot start.
+
+**Migrations.** `db/migrations.ts` is an ordered list; the position in it is the database's
+`user_version`. A released migration is never edited. Pending ones run in a single transaction.
+Before an existing database is upgraded, a copy is written to `ascend.db.before-vN`.
+
+**Tables.** `settings`, `categories`, `tasks`, `subtasks`, `task_completions`, `activity_logs`. Later
+phases add their own tables and columns (reminders in Phase 3, projects in Phase 4).
+
+**Deletion and history.** Deleting a task sets `deleted_at`, so it can be undone and its history
+survives. Reopening a task marks its completion record reverted rather than removing it. Deleting a
+category leaves its tasks uncategorised.
+
+**Preferences.** Stored in the `settings` table, each value validated on its own. A `settings.json`
+left by Phase 1 is imported once and renamed to `settings.json.imported`.
+
+## Dates
+
+Due and start dates are calendar days (`YYYY-MM-DD`) with an optional time (`HH:MM`), both in local
+time, so a deadline does not move when the time zone changes. Moments such as "completed at" are UTC
+timestamps.
+
+A timed task is overdue once its time has passed; an untimed one once its day has ended.
+
+## Repeating tasks
+
+- Completing a repeating task creates the next occurrence, with the same subtasks unchecked.
+- A task creates at most one successor, however often it is completed and reopened.
+- Occurrences already in the past are skipped.
+- Monthly tasks remember their day of the month: 31 January is followed by the end of February, then
+  31 March.
+- Reopening a task withdraws its successor if the successor has not been changed.
 
 ## Design system
 
@@ -52,15 +100,16 @@ colours. Green, amber and red are reserved for success, approaching and overdue 
 Segoe UI Variable, which ships with Windows 11 (Windows 10 falls back to Segoe UI), so nothing is
 downloaded.
 
-## Persistence
-
-Phase 1 stores two preferences (theme, sidebar) in `settings.json`, written atomically by the main
-process. An unreadable file is renamed, not deleted. In Phase 2, SQLite becomes the single source of
-truth: `SettingsService` moves to the `settings` table and imports the existing JSON values once.
-
 ## Dependencies
 
-Vite bundles every library into `dist/`, so all packages are `devDependencies` and the packaged app
-contains no `node_modules`. Native modules (`better-sqlite3`, Phase 2) must go in `dependencies`,
-and `npmRebuild` in `electron-builder.yml` must then be enabled. React Hook Form and Recharts are
-added in the phases that first use them.
+Vite bundles the libraries used by the app into `dist/`, so they are `devDependencies`.
+`better-sqlite3` is a native module: it stays in `dependencies`, is left out of the bundle, and is
+unpacked from the app archive. It is built on Node-API and ships its binaries, so the same file
+works under Node (tests) and Electron, and `npmRebuild` is off.
+
+`.npmrc` sets `ignore-scripts=true`. Without it, `npm ci` runs `node-gyp rebuild` for
+`better-sqlite3`, which needs Python and C++ build tools even though nothing has to be compiled. A
+dependency added later that really needs its install script must be rebuilt by name with
+`npm rebuild <name> --ignore-scripts=false`.
+
+Forms use React Hook Form with the shared Zod schemas. Recharts is added with analytics in Phase 6.

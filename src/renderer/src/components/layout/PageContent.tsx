@@ -2,12 +2,15 @@ import { AboutPage } from '../../features/about/AboutPage';
 import { ModulePage } from '../../features/modules/ModulePage';
 import { OverviewPage } from '../../features/overview/OverviewPage';
 import { SettingsPage } from '../../features/settings/SettingsPage';
+import { TasksPage } from '../../features/tasks/TasksPage';
 import type { PageId } from '../../navigation';
 
 export function PageContent({ page }: { page: PageId }) {
   switch (page) {
     case 'overview':
       return <OverviewPage />;
+    case 'tasks':
+      return <TasksPage />;
     case 'settings':
       return <SettingsPage />;
     case 'about':

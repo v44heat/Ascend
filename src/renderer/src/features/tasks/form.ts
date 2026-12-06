@@ -1,0 +1,98 @@
+import { z } from 'zod';
+import {
+  FREQUENCIES,
+  LIMITS,
+  PRIORITIES,
+  STATUSES,
+  scheduleProblems,
+  type Priority,
+  type Task,
+  type TaskInput,
+} from '../../../../shared/tasks';
+
+/** The editor works in strings, as HTML controls do. Empty means "not set". */
+export const taskFormSchema = z
+  .object({
+    title: z
+      .string()
+      .trim()
+      .min(1, 'Enter a title.')
+      .max(LIMITS.title, `Keep the title under ${LIMITS.title} characters.`),
+    description: z.string().max(LIMITS.description, 'The description is too long.'),
+    categoryId: z.string(),
+    priority: z.enum(PRIORITIES),
+    status: z.enum(STATUSES),
+    startDate: z.string(),
+    dueDate: z.string(),
+    dueTime: z.string(),
+    repeat: z.enum(['none', ...FREQUENCIES]),
+    interval: z.string(),
+    subtasks: z.array(
+      z.object({
+        subtaskId: z.string(),
+        title: z.string().max(LIMITS.title, 'This subtask is too long.'),
+        done: z.boolean(),
+      }),
+    ),
+  })
+  .superRefine((values, context) => {
+    const interval = Number(values.interval);
+    if (
+      values.repeat !== 'none' &&
+      !(Number.isInteger(interval) && interval >= 1 && interval <= 365)
+    ) {
+      context.addIssue({ code: 'custom', path: ['interval'], message: 'Use 1 to 365.' });
+    }
+    const problems = scheduleProblems({
+      startDate: values.startDate || null,
+      dueDate: values.dueDate || null,
+      dueTime: values.dueTime || null,
+      recurrence: values.repeat !== 'none',
+    });
+    for (const problem of problems) {
+      context.addIssue({ code: 'custom', path: [problem.field], message: problem.message });
+    }
+  });
+
+export type TaskFormValues = z.infer<typeof taskFormSchema>;
+
+export function toFormValues(task: Task | null, defaultPriority: Priority): TaskFormValues {
+  return {
+    title: task?.title ?? '',
+    description: task?.description ?? '',
+    categoryId: task?.categoryId ?? '',
+    priority: task?.priority ?? defaultPriority,
+    status: task?.status ?? 'pending',
+    startDate: task?.startDate ?? '',
+    dueDate: task?.dueDate ?? '',
+    dueTime: task?.dueTime ?? '',
+    repeat: task?.recurrence?.frequency ?? 'none',
+    interval: String(task?.recurrence?.interval ?? 1),
+    subtasks: task?.subtasks.map(({ id, title, done }) => ({ subtaskId: id, title, done })) ?? [],
+  };
+}
+
+export function toTaskInput(values: TaskFormValues): TaskInput {
+  return {
+    title: values.title.trim(),
+    description: values.description,
+    categoryId: values.categoryId || null,
+    priority: values.priority,
+    status: values.status,
+    startDate: values.startDate || null,
+    dueDate: values.dueDate || null,
+    dueTime: values.dueTime || null,
+    recurrence:
+      values.repeat === 'none'
+        ? null
+        : { frequency: values.repeat, interval: Number(values.interval) },
+    // Blank rows are dropped rather than reported as errors.
+    subtasks: values.subtasks
+      .filter((subtask) => subtask.title.trim())
+      .map(({ subtaskId, title, done }) => ({
+        ...(subtaskId && { id: subtaskId }),
+        title: title.trim(),
+        done,
+      })),
+  };
+}

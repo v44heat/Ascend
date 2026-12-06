@@ -1,12 +1,15 @@
 import { Monitor, Moon, Sun } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { PRIORITIES, type Priority } from '../../../../shared/tasks';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { Select } from '../../components/ui/Field';
 import { SegmentedControl } from '../../components/ui/SegmentedControl';
 import { Switch } from '../../components/ui/Switch';
 import { useSettings } from '../../stores/settings';
 import { useToasts } from '../../stores/toasts';
+import { PRIORITY_LABELS } from '../tasks/labels';
 import { SHORTCUTS } from './shortcuts';
 
 const THEMES = [
@@ -59,6 +62,23 @@ export function SettingsPage() {
         </div>
       </Card>
 
+      <Card title="Tasks">
+        <Row title="Default priority" detail="Applied to each new task.">
+          <Select
+            aria-label="Default priority"
+            value={settings.defaultPriority}
+            onChange={(event) => void update({ defaultPriority: event.target.value as Priority })}
+            className="w-36"
+          >
+            {PRIORITIES.map((priority) => (
+              <option key={priority} value={priority}>
+                {PRIORITY_LABELS[priority]}
+              </option>
+            ))}
+          </Select>
+        </Row>
+      </Card>
+
       <Card title="Keyboard shortcuts">
         <dl className="divide-y divide-line">
           {SHORTCUTS.map((shortcut) => (
@@ -85,7 +105,7 @@ export function SettingsPage() {
       {confirming && (
         <ConfirmDialog
           title="Restore default preferences?"
-          message="The theme returns to dark and the sidebar expands."
+          message="Theme, sidebar, task layout and default priority return to their defaults. Your tasks are not affected."
           confirmLabel="Restore defaults"
           destructive
           onCancel={() => setConfirming(false)}

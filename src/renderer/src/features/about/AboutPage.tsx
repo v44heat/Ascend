@@ -30,6 +30,7 @@ export function AboutPage() {
         ['Node.js', info.nodeVersion],
         ['System', `${info.platform} ${info.arch}`],
         ['Data folder', info.dataDirectory],
+        ['Database', info.databasePath],
       ]
     : [];
 

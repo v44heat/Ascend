@@ -1,7 +1,9 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { CommandPalette } from '../../features/search/CommandPalette';
+import { TaskEditor } from '../../features/tasks/TaskEditor';
 import { useShortcuts } from '../../lib/useShortcuts';
 import { useNavigation } from '../../stores/navigation';
+import { useTasks } from '../../stores/tasks';
 import { Header } from './Header';
 import { PageContent } from './PageContent';
 import { Sidebar } from './Sidebar';
@@ -11,6 +13,8 @@ export function AppShell() {
   const [searching, setSearching] = useState(false);
   const toggleSearch = useCallback(() => setSearching((value) => !value), []);
   useShortcuts(toggleSearch);
+  const loadTasks = useTasks((state) => state.load);
+  useEffect(() => void loadTasks(), [loadTasks]);
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -24,6 +28,7 @@ export function AppShell() {
           </div>
         </main>
       </div>
+      <TaskEditor />
       {searching && <CommandPalette onClose={() => setSearching(false)} />}
     </div>
   );
