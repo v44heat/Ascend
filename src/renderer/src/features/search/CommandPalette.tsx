@@ -17,7 +17,8 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
 
   const run = (command: Command) => {
     onClose();
-    command.run();
+    // Run after the palette has returned focus, so a dialog the command opens keeps it.
+    queueMicrotask(command.run);
   };
 
   const onKeyDown = (event: KeyboardEvent) => {

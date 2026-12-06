@@ -38,7 +38,7 @@ test('runs securely and keeps preferences across a restart', async () => {
   expect(exposure).toEqual({
     require: 'undefined',
     process: 'undefined',
-    bridge: ['app', 'platform', 'settings'],
+    bridge: ['activity', 'app', 'categories', 'platform', 'settings', 'tasks'],
   });
 
   const rejected = await page.evaluate(() =>
@@ -61,5 +61,31 @@ test('runs securely and keeps preferences across a restart', async () => {
   page = await app.firstWindow();
   await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible();
   await expect(page.locator('html')).not.toHaveClass(/dark/);
+  await app.close();
+});
+
+test('stores tasks in SQLite and keeps them across a restart', async () => {
+  let app = await launch();
+  let page = await app.firstWindow();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await page.keyboard.press('Control+n');
+  const editor = page.getByRole('dialog', { name: 'New task' });
+  await editor.getByLabel('Title').fill('Prepare presentation');
+  await editor.getByLabel('Priority').selectOption('critical');
+  await editor.getByLabel('New subtask').fill('Draft slides');
+  await page.keyboard.press('Control+Enter');
+  await expect(editor).toBeHidden();
+  await page.keyboard.press('Control+2');
+  await page.getByRole('button', { name: 'Complete Prepare presentation' }).click();
+  await expect(page.getByText('Task completed')).toBeVisible();
+  await app.close();
+
+  app = await launch();
+  page = await app.firstWindow();
+  // Shortcuts are registered once the interface has rendered.
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await page.keyboard.press('Control+2');
+  await page.getByRole('button', { name: /^Completed/ }).click();
+  await expect(page.getByRole('button', { name: /^Prepare presentation/ })).toBeVisible();
   await app.close();
 });

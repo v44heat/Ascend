@@ -1,7 +1,8 @@
-import { Monitor, Moon, PanelLeft, Sun, type LucideIcon } from 'lucide-react';
+import { Monitor, Moon, PanelLeft, Plus, Sun, type LucideIcon } from 'lucide-react';
 import { PAGES } from '../../navigation';
 import { useNavigation } from '../../stores/navigation';
 import { useSettings } from '../../stores/settings';
+import { useTaskView } from '../../stores/taskView';
 
 export interface Command {
   id: string;
@@ -25,6 +26,14 @@ export function buildCommands(): Command[] {
       icon: page.icon,
       run: () => useNavigation.getState().navigate(page.id),
     })),
+    {
+      id: 'task:new',
+      label: 'New task',
+      group: 'Actions',
+      keywords: 'add create todo',
+      icon: Plus,
+      run: () => useTaskView.getState().openEditor(null),
+    },
     {
       id: 'theme:dark',
       label: 'Use dark theme',

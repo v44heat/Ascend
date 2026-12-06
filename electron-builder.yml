@@ -1,4 +1,4 @@
-# Phase 1 packages an unpacked development build (npm run package:dev).
+# Packages an unpacked build (npm run package:dev).
 # The Windows installer and application icon are configured in Phase 10.
 appId: com.ascend.desktop
 productName: ASCEND
@@ -8,7 +8,18 @@ directories:
 files:
   - dist/**
   - package.json
+  # The SQLite library ships ready-made binaries; its sources are not needed at runtime.
+  - '!node_modules/better-sqlite3/{deps,src}/**'
+  - '!node_modules/node-addon-api/**'
 asar: true
+asarUnpack:
+  - node_modules/better-sqlite3/prebuilds/**
+# better-sqlite3 uses Node-API, so its bundled binary runs in Electron without recompiling.
 npmRebuild: false
 win:
   target: dir
+  # A platform file list replaces the defaults unless it repeats what to include.
+  files:
+    - dist/**
+    - package.json
+    - '!node_modules/better-sqlite3/prebuilds/{darwin,linux,linuxmusl}-*'

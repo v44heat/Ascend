@@ -1,55 +1,52 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { existsSync, readFileSync, renameSync } from 'node:fs';
 import {
   DEFAULT_SETTINGS,
   settingsSchema,
   type Settings,
   type SettingsPatch,
 } from '../../shared/settings';
+import type { SettingsRepository } from '../repositories/settings-repository';
 
-/**
- * Persists preferences as JSON in the user data directory.
- * Phase 2 moves this storage into the SQLite `settings` table behind the same methods.
- */
 export class SettingsService {
-  private current: Settings;
-
-  constructor(private readonly filePath: string) {
-    this.current = this.load();
-  }
+  constructor(
+    private readonly repository: SettingsRepository,
+    private readonly now: () => Date = () => new Date(),
+  ) {}
 
   get(): Settings {
-    return { ...this.current };
+    const stored = this.repository.readAll();
+    const result: Record<string, unknown> = { ...DEFAULT_SETTINGS };
+    // Each value is checked on its own, so one bad entry cannot discard the others.
+    for (const [key, schema] of Object.entries(settingsSchema.shape)) {
+      const parsed = schema.safeParse(stored[key]);
+      if (parsed.success) result[key] = parsed.data;
+    }
+    return settingsSchema.parse(result);
   }
 
   update(patch: SettingsPatch): Settings {
-    return this.save(settingsSchema.parse({ ...this.current, ...patch }));
+    return this.save(settingsSchema.parse({ ...this.get(), ...patch }));
   }
 
   reset(): Settings {
     return this.save({ ...DEFAULT_SETTINGS });
   }
 
-  private load(): Settings {
-    if (!existsSync(this.filePath)) return { ...DEFAULT_SETTINGS };
+  /** Moves preferences saved by Phase 1 into the database, once. The old file is kept, renamed. */
+  importLegacyFile(filePath: string) {
+    if (!existsSync(filePath) || !this.repository.isEmpty()) return;
     try {
-      const stored: unknown = JSON.parse(readFileSync(this.filePath, 'utf8'));
-      // Fill in keys added by newer versions, keeping every value the user already chose.
-      return settingsSchema.parse({ ...DEFAULT_SETTINGS, ...(stored as object) });
+      const stored = JSON.parse(readFileSync(filePath, 'utf8')) as object;
+      this.save(settingsSchema.parse({ ...DEFAULT_SETTINGS, ...stored }));
+      renameSync(filePath, `${filePath}.imported`);
     } catch (error) {
-      console.error('Settings file is unreadable. Keeping a copy and using defaults.', error);
-      renameSync(this.filePath, `${this.filePath}.corrupt-${Date.now()}`);
-      return { ...DEFAULT_SETTINGS };
+      console.error('Earlier settings could not be imported. Keeping a copy.', error);
+      renameSync(filePath, `${filePath}.corrupt-${this.now().getTime()}`);
     }
   }
 
-  /** Writes to a temporary file first so an interrupted write cannot truncate the original. */
   private save(next: Settings): Settings {
-    mkdirSync(dirname(this.filePath), { recursive: true });
-    const temporary = `${this.filePath}.tmp`;
-    writeFileSync(temporary, JSON.stringify(next, null, 2), 'utf8');
-    renameSync(temporary, this.filePath);
-    this.current = next;
-    return this.get();
+    this.repository.writeAll(next, this.now().toISOString());
+    return next;
   }
 }

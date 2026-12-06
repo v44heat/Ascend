@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import type { IpcResult } from '../../shared/ipc';
+import type { IpcErrorCode, IpcResult } from '../../shared/ipc';
+import { AppError } from '../errors';
 
 /**
  * Wraps an IPC operation with sender verification, input validation and safe error reporting.
@@ -21,12 +22,14 @@ export function createHandler<S extends z.ZodType, R>(options: {
     try {
       return { ok: true, data: await options.run(parsed.data) };
     } catch (error) {
+      // Expected failures carry a message written for the user.
+      if (error instanceof AppError) return failure(error.code, error.message);
       console.error('IPC operation failed.', error);
       return failure('INTERNAL', 'ASCEND could not complete that action.');
     }
   };
 }
 
-function failure(code: 'FORBIDDEN' | 'INVALID_REQUEST' | 'INTERNAL', message: string) {
+function failure(code: IpcErrorCode, message: string) {
   return { ok: false as const, error: { code, message } };
 }

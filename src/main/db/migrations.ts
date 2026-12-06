@@ -1,0 +1,81 @@
+/**
+ * Schema changes in order. A released migration is never edited: add a new one instead.
+ * The position in this list (starting at 1) is the database's `user_version`.
+ * Tables for later modules are created by the phase that introduces them.
+ */
+export const MIGRATIONS: readonly string[] = [
+  `
+  CREATE TABLE settings (
+    key        TEXT PRIMARY KEY,
+    value      TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE categories (
+    id         TEXT PRIMARY KEY,
+    name       TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    color      TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE tasks (
+    id                  TEXT PRIMARY KEY,
+    title               TEXT NOT NULL CHECK (length(title) > 0),
+    description         TEXT NOT NULL DEFAULT '',
+    category_id         TEXT REFERENCES categories(id) ON DELETE SET NULL,
+    priority            TEXT NOT NULL CHECK (priority IN ('low','medium','high','critical')),
+    status              TEXT NOT NULL CHECK (status IN ('pending','in_progress','completed','cancelled')),
+    start_date          TEXT,
+    due_date            TEXT,
+    due_time            TEXT,
+    recurrence          TEXT CHECK (recurrence IN ('daily','weekly','monthly')),
+    recurrence_interval INTEGER CHECK (recurrence_interval BETWEEN 1 AND 365),
+    recurrence_anchor   INTEGER,
+    next_task_id        TEXT REFERENCES tasks(id) ON DELETE SET NULL,
+    created_at          TEXT NOT NULL,
+    updated_at          TEXT NOT NULL,
+    completed_at        TEXT,
+    deleted_at          TEXT,
+    CHECK (due_time IS NULL OR due_date IS NOT NULL),
+    CHECK ((recurrence IS NULL) = (recurrence_interval IS NULL)),
+    CHECK ((status = 'completed') = (completed_at IS NOT NULL))
+  );
+  CREATE INDEX idx_tasks_active_due ON tasks(due_date) WHERE deleted_at IS NULL;
+  CREATE INDEX idx_tasks_status ON tasks(status);
+  CREATE INDEX idx_tasks_category ON tasks(category_id);
+
+  CREATE TABLE subtasks (
+    id           TEXT PRIMARY KEY,
+    task_id      TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    title        TEXT NOT NULL CHECK (length(title) > 0),
+    is_done      INTEGER NOT NULL DEFAULT 0 CHECK (is_done IN (0, 1)),
+    position     INTEGER NOT NULL,
+    created_at   TEXT NOT NULL,
+    completed_at TEXT
+  );
+  CREATE INDEX idx_subtasks_task ON subtasks(task_id, position);
+
+  -- Every completion is kept. Reopening a task marks its record reverted rather than erasing it.
+  CREATE TABLE task_completions (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id      TEXT NOT NULL REFERENCES tasks(id) ON DELETE RESTRICT,
+    completed_at TEXT NOT NULL,
+    due_date     TEXT,
+    reverted_at  TEXT
+  );
+  CREATE INDEX idx_completions_time ON task_completions(completed_at);
+  CREATE UNIQUE INDEX idx_completions_open ON task_completions(task_id) WHERE reverted_at IS NULL;
+
+  CREATE TABLE activity_logs (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    entity_type TEXT NOT NULL,
+    entity_id   TEXT NOT NULL,
+    title       TEXT NOT NULL,
+    action      TEXT NOT NULL,
+    occurred_at TEXT NOT NULL
+  );
+  CREATE INDEX idx_activity_entity ON activity_logs(entity_type, entity_id);
+  CREATE INDEX idx_activity_time ON activity_logs(occurred_at);
+  `,
+];

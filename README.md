@@ -3,8 +3,18 @@
 An offline-first personal productivity and life management app for Windows. No account, no cloud
 service, no telemetry.
 
-**Status:** Phase 1 of 10 (foundation and design system). Task, calendar, reminder, project, habit,
-analytics and backup features are not built yet; their pages say which phase delivers them.
+**Status:** Phase 2 of 10. Task management is complete and stored in a local SQLite database.
+Calendar, reminder, project, habit, analytics and backup features are not built yet; their pages say
+which phase delivers them.
+
+## What works now
+
+- Tasks with priority, status, category, start date, due date and time, subtasks and repetition
+- List view with Open, Today, Upcoming, Overdue, Completed and All, plus search, filters and sorting
+- Board view with drag and drop between statuses, and a keyboard alternative
+- Complete, reopen, delete with Undo, and a history for each task
+- Overview with today's counts, priorities, deadlines, weekly completions and recent activity
+- Dark, light and system themes
 
 ## Requirements
 
@@ -12,6 +22,10 @@ analytics and backup features are not built yet; their pages say which phase del
 - Node.js 22.12 or newer (LTS) and npm
 - Git
 - Internet access once, to install dependencies and download Electron. The app itself runs offline.
+
+No C++ build tools are needed: the SQLite library ships a ready-made Windows binary, and `.npmrc`
+turns off dependency install scripts so npm does not try to compile it. Electron itself downloads the
+first time the app is run.
 
 ## Commands
 
@@ -21,7 +35,7 @@ analytics and backup features are not built yet; their pages say which phase del
 | `npm run dev`         | Run with hot reload (uses port 5173)                    |
 | `npm start`           | Build, then run the production bundle                   |
 | `npm run check`       | Type check, lint, format check and unit/component tests |
-| `npm run test:e2e`    | Build, then run the Playwright Electron test            |
+| `npm run test:e2e`    | Build, then run the Playwright Electron tests           |
 | `npm run package:dev` | Create an unpacked app in `release/win-unpacked/`       |
 | `npm run format`      | Apply Prettier                                          |
 
@@ -32,18 +46,24 @@ The Windows installer and application icon belong to Phase 10.
 | Keys       | Action                             |
 | ---------- | ---------------------------------- |
 | Ctrl K     | Search pages and actions           |
+| Ctrl N     | Add a task                         |
+| Ctrl Enter | Save the task being edited         |
 | Ctrl B     | Collapse or expand the sidebar     |
 | Ctrl 1 – 7 | Open a main page, in sidebar order |
 | Ctrl ,     | Open Settings                      |
 
 ## Data location
 
-| How it runs                  | Folder                 |
-| ---------------------------- | ---------------------- |
-| Development (`dev`, `start`) | `%APPDATA%\ASCEND-dev` |
-| Packaged app                 | `%APPDATA%\ASCEND`     |
+| How it runs                  | Database                         |
+| ---------------------------- | -------------------------------- |
+| Development (`dev`, `start`) | `%APPDATA%\ASCEND-dev\ascend.db` |
+| Packaged app                 | `%APPDATA%\ASCEND\ascend.db`     |
+
+While ASCEND is running, `ascend.db-wal` and `ascend.db-shm` sit beside the database. To copy your
+data by hand, close ASCEND first. Built-in backup and restore arrive in a later phase.
 
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
-- [Phase 1: scope, verification and Git steps](docs/PHASE-01.md)
+- [Phase 1: foundation and design system](docs/PHASE-01.md)
+- [Phase 2: database and task management](docs/PHASE-02.md)

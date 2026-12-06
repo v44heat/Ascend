@@ -2,7 +2,13 @@ import { builtinModules } from 'node:module';
 import { resolve } from 'node:path';
 import type { InlineConfig } from 'vite';
 
-const external = ['electron', ...builtinModules, ...builtinModules.map((name) => `node:${name}`)];
+// better-sqlite3 loads a native binary from its own folder, so it is required at runtime.
+const external = [
+  'electron',
+  'better-sqlite3',
+  ...builtinModules,
+  ...builtinModules.map((name) => `node:${name}`),
+];
 
 /**
  * Build configuration for the Electron main and preload processes.
@@ -14,7 +20,7 @@ export function electronConfig(target: 'main' | 'preload', watch: boolean): Inli
     configFile: false,
     root,
     logLevel: 'warn',
-    ssr: { noExternal: true },
+    ssr: { noExternal: true, external: ['better-sqlite3'] },
     build: {
       ssr: resolve(root, `src/${target}/index.ts`),
       outDir: resolve(root, `dist/${target}`),

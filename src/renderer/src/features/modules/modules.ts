@@ -1,6 +1,6 @@
 import type { PageId } from '../../navigation';
 
-export type ModulePageId = Exclude<PageId, 'overview' | 'settings' | 'about'>;
+export type ModulePageId = Exclude<PageId, 'overview' | 'tasks' | 'settings' | 'about'>;
 
 export interface ModulePlan {
   phase: number;
@@ -8,24 +8,6 @@ export interface ModulePlan {
 }
 
 export const MODULE_PLANS: Record<ModulePageId, ModulePlan> = {
-  tasks: {
-    phase: 2,
-    capabilities: [
-      {
-        title: 'Priorities and statuses',
-        detail: 'Low to critical, pending through completed or cancelled.',
-      },
-      { title: 'List and Kanban views', detail: 'The same tasks, arranged the way you prefer.' },
-      {
-        title: 'Subtasks, search and filters',
-        detail: 'Narrow by status, priority, category and date.',
-      },
-      {
-        title: 'Completion history',
-        detail: 'Stored locally in SQLite, including reopened tasks.',
-      },
-    ],
-  },
   calendar: {
     phase: 3,
     capabilities: [
