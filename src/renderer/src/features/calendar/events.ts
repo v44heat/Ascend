@@ -1,0 +1,163 @@
+import {
+  addDays,
+  addMonths,
+  dateFromKey,
+  dayOfMonth,
+  toDateKey,
+  toTimeKey,
+} from '../../../../shared/dates';
+import type { Task } from '../../../../shared/tasks';
+import { isOpen, isOverdue } from '../tasks/filters';
+
+/** Milestones arrive with projects (Phase 4) and habits with habit tracking (Phase 5). */
+export type EventKind = 'deadline' | 'reminder' | 'milestone' | 'habit';
+
+export interface CalendarEvent {
+  id: string;
+  kind: EventKind;
+  /** Local calendar day, YYYY-MM-DD. */
+  date: string;
+  /** Local HH:MM, or null for an all-day event. */
+  time: string | null;
+  title: string;
+  taskId: string;
+  done: boolean;
+  overdue: boolean;
+}
+
+const KIND_ORDER: Record<EventKind, number> = { deadline: 0, reminder: 1, milestone: 2, habit: 3 };
+
+/**
+ * Everything that sits on a date: the deadlines of tasks, and the reminders still waiting to go
+ * off or be dealt with. Cancelled tasks are left off.
+ */
+export function buildEvents(tasks: Task[], now: Date): CalendarEvent[] {
+  const events: CalendarEvent[] = [];
+  for (const task of tasks) {
+    if (task.status === 'cancelled') continue;
+    if (task.dueDate) {
+      events.push({
+        id: `deadline:${task.id}`,
+        kind: 'deadline',
+        date: task.dueDate,
+        time: task.dueTime,
+        title: task.title,
+        taskId: task.id,
+        done: task.status === 'completed',
+        overdue: isOverdue(task, now),
+      });
+    }
+    if (!isOpen(task)) continue;
+    for (const reminder of task.reminders) {
+      if (reminder.status === 'dismissed') continue;
+      const moment = new Date(reminder.fireAt);
+      events.push({
+        id: `reminder:${reminder.id}`,
+        kind: 'reminder',
+        date: toDateKey(moment),
+        time: toTimeKey(moment),
+        title: task.title,
+        taskId: task.id,
+        done: false,
+        overdue: false,
+      });
+    }
+  }
+  return events;
+}
+
+export function compareEvents(a: CalendarEvent, b: CalendarEvent): number {
+  // All-day events come first, then by time, then deadlines before reminders.
+  if (a.time !== b.time) {
+    if (a.time === null) return -1;
+    if (b.time === null) return 1;
+    return a.time < b.time ? -1 : 1;
+  }
+  return KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.title.localeCompare(b.title);
+}
+
+export function groupByDate(events: CalendarEvent[]): Map<string, CalendarEvent[]> {
+  const groups = new Map<string, CalendarEvent[]>();
+  for (const event of [...events].sort(compareEvents)) {
+    const day = groups.get(event.date);
+    if (day) day.push(event);
+    else groups.set(event.date, [event]);
+  }
+  return groups;
+}
+
+// ---- Dates ----
+
+export type CalendarView = 'month' | 'week' | 'day';
+
+/** Weeks start on Monday, as in Kenya and under ISO 8601. */
+export const WEEK_STARTS_ON = 1;
+
+const weekdayIndex = (key: string) => dateFromKey(key).getDay();
+
+export function startOfWeek(key: string): string {
+  const behind = (weekdayIndex(key) - WEEK_STARTS_ON + 7) % 7;
+  return addDays(key, -behind);
+}
+
+export function weekOf(key: string): string[] {
+  const start = startOfWeek(key);
+  return Array.from({ length: 7 }, (_, index) => addDays(start, index));
+}
+
+/** Six whole weeks, so the grid keeps one height from month to month. */
+export function monthGrid(key: string): string[][] {
+  const first = `${key.slice(0, 7)}-01`;
+  const start = startOfWeek(first);
+  return Array.from({ length: 6 }, (_, week) =>
+    Array.from({ length: 7 }, (_, day) => addDays(start, week * 7 + day)),
+  );
+}
+
+export const isSameMonth = (a: string, b: string) => a.slice(0, 7) === b.slice(0, 7);
+
+export function shiftAnchor(view: CalendarView, key: string, direction: 1 | -1): string {
+  if (view === 'month') return addMonths(key, direction, dayOfMonth(key));
+  return addDays(key, view === 'week' ? 7 * direction : direction);
+}
+
+export function describePeriod(view: CalendarView, key: string): string {
+  const date = dateFromKey(key);
+  if (view === 'month') {
+    return date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  }
+  if (view === 'day') {
+    return date.toLocaleDateString(undefined, {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+  }
+  const days = weekOf(key);
+  const first = dateFromKey(days[0] ?? key);
+  const last = dateFromKey(days[6] ?? key);
+  const sameMonth = first.getMonth() === last.getMonth();
+  const start = first.toLocaleDateString(undefined, {
+    day: 'numeric',
+    ...(sameMonth ? {} : { month: 'short' }),
+  });
+  const end = last.toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+  return `${start} – ${end}`;
+}
+
+export const weekdayName = (key: string, width: 'short' | 'long' = 'short') =>
+  dateFromKey(key).toLocaleDateString(undefined, { weekday: width });
+
+/** A day in words for screen readers, for example "Sunday, 6 December 2026". */
+export const longDate = (key: string) =>
+  dateFromKey(key).toLocaleDateString(undefined, {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });

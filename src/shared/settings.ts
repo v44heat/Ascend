@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_OFFSET_MINUTES, MAX_REMINDERS_PER_TASK } from './reminders';
 import { prioritySchema } from './tasks';
 
 export const themePreferenceSchema = z.enum(['dark', 'light', 'system']);
@@ -9,6 +10,13 @@ export const settingsSchema = z.strictObject({
   sidebarCollapsed: z.boolean(),
   defaultPriority: prioritySchema,
   taskView: z.enum(['list', 'board']),
+  /** Whether reminder notifications play the Windows notification sound. */
+  notificationSound: z.boolean(),
+  /** Offsets, in minutes before the deadline, added to a new task that has a due date. */
+  defaultReminders: z.array(z.int().min(0).max(MAX_OFFSET_MINUTES)).max(MAX_REMINDERS_PER_TASK),
+  /** What closing the window does: keep running in the system tray, quit, or ask. */
+  backgroundMode: z.enum(['ask', 'tray', 'quit']),
+  launchAtLogin: z.boolean(),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 
@@ -25,4 +33,8 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   sidebarCollapsed: false,
   defaultPriority: 'medium',
   taskView: 'list',
+  notificationSound: true,
+  defaultReminders: [0],
+  backgroundMode: 'ask',
+  launchAtLogin: false,
 });

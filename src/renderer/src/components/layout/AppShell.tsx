@@ -3,6 +3,7 @@ import { CommandPalette } from '../../features/search/CommandPalette';
 import { TaskEditor } from '../../features/tasks/TaskEditor';
 import { useShortcuts } from '../../lib/useShortcuts';
 import { useNavigation } from '../../stores/navigation';
+import { useReminders } from '../../stores/reminders';
 import { useTasks } from '../../stores/tasks';
 import { Header } from './Header';
 import { PageContent } from './PageContent';
@@ -15,6 +16,23 @@ export function AppShell() {
   useShortcuts(toggleSearch);
   const loadTasks = useTasks((state) => state.load);
   useEffect(() => void loadTasks(), [loadTasks]);
+  const loadReminders = useReminders((state) => state.load);
+  const navigate = useNavigation((state) => state.navigate);
+  useEffect(() => {
+    void loadReminders();
+    // The background process reports reminders that fired, and notification clicks.
+    const offChanged = window.ascend.reminders.onChanged(() => {
+      void loadReminders();
+      void loadTasks();
+    });
+    const offNavigate = window.ascend.app.onNavigate((target) => {
+      if (target === 'reminders') navigate('reminders');
+    });
+    return () => {
+      offChanged();
+      offNavigate();
+    };
+  }, [loadReminders, loadTasks, navigate]);
 
   return (
     <div className="flex min-h-0 flex-1">

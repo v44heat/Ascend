@@ -13,8 +13,10 @@ import type { Db } from '../db/database';
 import { AppError } from '../errors';
 import { ActivityRepository } from '../repositories/activity-repository';
 import { CategoryRepository } from '../repositories/category-repository';
+import { ReminderRepository } from '../repositories/reminder-repository';
 import { TaskRepository, toTask, type TaskRecord } from '../repositories/task-repository';
 import { nextDueDate } from './recurrence';
+import { offsetSpecs, syncTaskReminders } from './reminder-plan';
 
 const STATUS_ACTIONS: Record<TaskStatus, ActivityAction> = {
   pending: 'reopened',
@@ -27,6 +29,7 @@ export class TaskService {
   private readonly tasks: TaskRepository;
   private readonly categories: CategoryRepository;
   private readonly activity: ActivityRepository;
+  private readonly reminders: ReminderRepository;
 
   constructor(
     private readonly db: Db,
@@ -35,10 +38,14 @@ export class TaskService {
     this.tasks = new TaskRepository(db);
     this.categories = new CategoryRepository(db);
     this.activity = new ActivityRepository(db);
+    this.reminders = new ReminderRepository(db);
   }
 
   list(): Task[] {
-    return this.tasks.listActive();
+    const byTask = Map.groupBy(this.reminders.forVisibleTasks(), (reminder) => reminder.taskId);
+    return this.tasks
+      .listActive()
+      .map((task) => ({ ...task, reminders: byTask.get(task.id) ?? [] }));
   }
 
   create(input: TaskInput): Task {
@@ -62,6 +69,7 @@ export class TaskService {
         input.subtasks.map((subtask) => ({ ...subtask, id: randomUUID() })),
         at,
       );
+      syncTaskReminders(this.reminders, record, input.reminders, this.now(), at);
       this.log(record, 'created', at);
       if (input.status !== 'pending') this.changeStatus(record, input.status, at);
       return this.read(record.id);
@@ -91,6 +99,7 @@ export class TaskService {
         id: subtask.id && owned.delete(subtask.id) ? subtask.id : randomUUID(),
       }));
       this.tasks.replaceSubtasks(id, subtasks, at);
+      syncTaskReminders(this.reminders, record, input.reminders, this.now(), at);
 
       this.log(record, 'updated', at);
       if (input.status !== record.status) this.changeStatus(record, input.status, at);
@@ -112,6 +121,7 @@ export class TaskService {
       const record = this.require(id);
       const at = this.timestamp();
       this.tasks.save({ ...record, deletedAt: at, updatedAt: at });
+      this.reminders.dismissFiredForTask(id, at);
       this.log(record, 'deleted', at);
       return null;
     });
@@ -166,6 +176,10 @@ export class TaskService {
       this.tasks.revertCompletion(record.id, at);
       this.withdrawUntouchedNext(record, at);
     }
+    // A finished task has nothing left to remind you about.
+    if (status === 'completed' || status === 'cancelled') {
+      this.reminders.dismissFiredForTask(record.id, at);
+    }
     this.tasks.save(record);
     this.log(record, STATUS_ACTIONS[status], at);
   }
@@ -215,6 +229,8 @@ export class TaskService {
       this.tasks.subtasks(record.id).map(({ title }) => ({ id: randomUUID(), title, done: false })),
       at,
     );
+    // Reminders relative to the deadline carry over; one-off custom times do not.
+    syncTaskReminders(this.reminders, next, offsetSpecs(this.reminders, record.id), this.now(), at);
     this.log(next, 'created', at);
     return next.id;
   }
@@ -240,7 +256,10 @@ export class TaskService {
   }
 
   private read(id: string): Task {
-    return toTask(this.require(id), this.tasks.subtasks(id));
+    return {
+      ...toTask(this.require(id), this.tasks.subtasks(id)),
+      reminders: this.reminders.forTask(id),
+    };
   }
 
   private log(record: TaskRecord, action: ActivityAction, at: string) {

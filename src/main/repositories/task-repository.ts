@@ -2,7 +2,7 @@ import type { Frequency, Priority, Subtask, Task, TaskStatus } from '../../share
 import type { Db } from '../db/database';
 
 /** A task row in application terms, including the fields only the services need. */
-export interface TaskRecord extends Omit<Task, 'subtasks'> {
+export interface TaskRecord extends Omit<Task, 'subtasks' | 'reminders'> {
   recurrenceAnchor: number | null;
   nextTaskId: string | null;
   deletedAt: string | null;
@@ -103,8 +103,11 @@ const toSubtask = (row: SubtaskRow): Subtask => ({
   done: row.is_done === 1,
 });
 
-export function toTask(record: TaskRecord, subtasks: Subtask[]): Task {
-  const task: Task & Partial<TaskRecord> = { ...record, subtasks };
+/** A task as the renderer sees it, before its reminders are attached. */
+export type TaskView = Omit<Task, 'reminders'>;
+
+export function toTask(record: TaskRecord, subtasks: Subtask[]): TaskView {
+  const task: TaskView & Partial<TaskRecord> = { ...record, subtasks };
   delete task.recurrenceAnchor;
   delete task.nextTaskId;
   delete task.deletedAt;
@@ -114,7 +117,7 @@ export function toTask(record: TaskRecord, subtasks: Subtask[]): Task {
 export class TaskRepository {
   constructor(private readonly db: Db) {}
 
-  listActive(): Task[] {
+  listActive(): TaskView[] {
     const rows = this.db
       .prepare('SELECT * FROM tasks WHERE deleted_at IS NULL ORDER BY created_at DESC, rowid DESC')
       .all() as TaskRow[];

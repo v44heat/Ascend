@@ -33,6 +33,7 @@ function task(overrides: Partial<Task> = {}): Task {
     updatedAt: '',
     completedAt: null,
     subtasks: [],
+    reminders: [],
     ...overrides,
   };
 }
@@ -115,7 +116,7 @@ describe('weeklyCompletions', () => {
 describe('task form', () => {
   it('turns blank fields into valid input and drops empty subtasks', () => {
     const values = {
-      ...toFormValues(null, 'high'),
+      ...toFormValues(null, { priority: 'high', reminders: [] }),
       title: ' Plan ',
       subtasks: [{ subtaskId: '', title: '  ', done: false }],
     };
@@ -125,7 +126,11 @@ describe('task form', () => {
   });
 
   it('applies the same schedule rules as the main process', () => {
-    const values = { ...toFormValues(null, 'low'), title: 'x', repeat: 'daily' as const };
+    const values = {
+      ...toFormValues(null, { priority: 'low', reminders: [] }),
+      title: 'x',
+      repeat: 'daily' as const,
+    };
     expect(taskFormSchema.safeParse(values).success).toBe(false);
   });
 });

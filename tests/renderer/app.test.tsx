@@ -8,6 +8,7 @@ import { openDatabase, type Db } from '../../src/main/db/database';
 import { createHandler } from '../../src/main/ipc/create-handler';
 import { CategoryRepository } from '../../src/main/repositories/category-repository';
 import { CategoryService } from '../../src/main/services/category-service';
+import { ReminderService } from '../../src/main/services/reminder-service';
 import { TaskService } from '../../src/main/services/task-service';
 import { App } from '../../src/renderer/src/App';
 import { useNavigation } from '../../src/renderer/src/stores/navigation';
@@ -16,6 +17,7 @@ import { useTasks } from '../../src/renderer/src/stores/tasks';
 import { useTaskView } from '../../src/renderer/src/stores/taskView';
 import { useToasts } from '../../src/renderer/src/stores/toasts';
 import type { AscendApi } from '../../src/shared/ipc';
+import { snoozeSchema } from '../../src/shared/reminders';
 import { DEFAULT_SETTINGS, type Settings } from '../../src/shared/settings';
 import {
   categoryInputSchema,
@@ -30,11 +32,13 @@ import { taskInput } from '../support';
 
 let db: Db;
 let service: TaskService;
+let reminderService: ReminderService;
 
 /** The task side of the bridge runs the real validation, services and an in-memory database. */
 function createTaskBridge() {
   db = openDatabase(':memory:');
   service = new TaskService(db);
+  reminderService = new ReminderService(db);
   const categories = new CategoryService(new CategoryRepository(db));
   const call = <S extends z.ZodType, R>(schema: S, run: (input: z.output<S>) => R) => {
     const handler = createHandler({ schema, isTrustedSender: () => true, run });
@@ -53,7 +57,18 @@ function createTaskBridge() {
   const editCategory = call(categoryUpdateSchema, (v) => categories.update(v.id, v.input));
   const removeCategory = call(idSchema, (id) => categories.delete(id));
   const summary = call(none, () => service.summary());
+  const snapshot = call(none, () => reminderService.snapshot());
+  const snooze = call(snoozeSchema, ({ id, minutes }) => reminderService.snooze(id, minutes));
+  const dismiss = call(idSchema, (id) => reminderService.dismiss(id));
+  const dismissAll = call(none, () => reminderService.dismissAll());
   return {
+    reminders: {
+      snapshot: () => snapshot(),
+      snooze: (id, minutes) => snooze({ id, minutes }),
+      dismiss: (id) => dismiss(id),
+      dismissAll: () => dismissAll(),
+      onChanged: () => () => {},
+    },
     tasks: {
       list: () => list(),
       create: (input) => create(input),
@@ -70,7 +85,7 @@ function createTaskBridge() {
       delete: (id) => removeCategory(id),
     },
     activity: { summary: () => summary() },
-  } satisfies Pick<AscendApi, 'tasks' | 'categories' | 'activity'>;
+  } satisfies Pick<AscendApi, 'tasks' | 'categories' | 'activity' | 'reminders'>;
 }
 
 /** A stand-in for the preload bridge that behaves like the main process. */
@@ -102,6 +117,7 @@ function createBridge() {
           isPackaged: false,
         }),
       ),
+      onNavigate: () => () => {},
     },
   } satisfies AscendApi;
 }
@@ -362,5 +378,113 @@ describe('tasks', () => {
     await user.click(screen.getByRole('button', { name: 'Done' }));
     await user.click(within(editor()).getByRole('button', { name: 'Add task' }));
     await vi.waitFor(() => expect(service.list()[0]?.categoryId).toBeNull());
+  });
+  describe('calendar and reminders', () => {
+    const today = () => {
+      const now = new Date();
+      const pad = (value: number) => String(value).padStart(2, '0');
+      return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    };
+
+    it('shows a deadline on the calendar and opens its task', async () => {
+      service.create(taskInput({ title: 'Submit thesis', dueDate: today() }));
+      const user = await start();
+      await user.keyboard('{Control>}3{/Control}');
+      const chip = await screen.findByRole('button', { name: /^Submit thesis\. Deadline/ });
+      await user.click(chip);
+      expect(await screen.findByRole('dialog', { name: 'Edit task' })).toBeInTheDocument();
+      expect(within(editor()).getByLabelText('Title')).toHaveValue('Submit thesis');
+    });
+
+    it('switches between month, week and day views and hides a layer', async () => {
+      service.create(taskInput({ title: 'Pay fees', dueDate: today(), dueTime: '10:00' }));
+      const user = await start();
+      await user.keyboard('{Control>}3{/Control}');
+      await screen.findByRole('button', { name: /^Pay fees/ });
+      for (const view of ['Week', 'Day', 'Month']) {
+        await user.click(screen.getByRole('radio', { name: view }));
+        expect(screen.getByRole('button', { name: /^Pay fees/ })).toBeInTheDocument();
+      }
+      await user.click(screen.getByRole('button', { name: 'Deadlines' }));
+      expect(screen.queryByRole('button', { name: /^Pay fees/ })).not.toBeInTheDocument();
+    });
+
+    it('lists a reminder that went off, then snoozes and dismisses it', async () => {
+      const first = service.create(
+        taskInput({
+          title: 'Call the registrar',
+          dueDate: today(),
+          dueTime: '23:59',
+          reminders: [{ kind: 'offset', offsetMinutes: 0 }],
+        }),
+      );
+      const second = service.create(
+        taskInput({
+          title: 'Email supervisor',
+          dueDate: today(),
+          dueTime: '23:58',
+          reminders: [{ kind: 'offset', offsetMinutes: 0 }],
+        }),
+      );
+      db.prepare("UPDATE reminders SET status = 'fired', fire_at = ? WHERE task_id IN (?, ?)").run(
+        new Date(Date.now() - 60_000).toISOString(),
+        first.id,
+        second.id,
+      );
+      const user = await start();
+      await user.keyboard('{Control>}6{/Control}');
+      expect(title()).toHaveTextContent('Reminders');
+
+      await user.click(await screen.findByRole('button', { name: 'Snooze Call the registrar' }));
+      const choices = screen.getByRole('group', { name: 'Snooze Call the registrar for' });
+      await user.click(within(choices).getAllByRole('button')[0]!);
+      await vi.waitFor(() => {
+        const row = db
+          .prepare('SELECT status, snooze_count AS n FROM reminders WHERE task_id = ?')
+          .get(first.id) as {
+          status: string;
+          n: number;
+        };
+        expect(row).toEqual({ status: 'pending', n: 1 });
+      });
+
+      await user.click(await screen.findByRole('button', { name: 'Dismiss Email supervisor' }));
+      await vi.waitFor(() => {
+        const row = db.prepare('SELECT status FROM reminders WHERE task_id = ?').get(second.id) as {
+          status: string;
+        };
+        expect(row.status).toBe('dismissed');
+      });
+    });
+
+    it('adds several reminders to a task from the editor', async () => {
+      const user = await start();
+      await user.keyboard('{Control>}n{/Control}');
+      await user.type(within(editor()).getByLabelText('Title'), 'Hand in form');
+      const due = new Date(Date.now() + 3 * 86_400_000);
+      const pad = (value: number) => String(value).padStart(2, '0');
+      const key = `${due.getFullYear()}-${pad(due.getMonth() + 1)}-${pad(due.getDate())}`;
+      await user.type(within(editor()).getByLabelText('Due date'), key);
+      await user.type(within(editor()).getByLabelText('Due time'), '12:00');
+      await user.click(within(editor()).getByRole('button', { name: '1 hour before' }));
+      await user.click(within(editor()).getByRole('button', { name: '1 day before' }));
+      await user.type(within(editor()).getByLabelText('Reminder date'), key);
+      await user.type(within(editor()).getByLabelText('Reminder time'), '08:30');
+      // The reminder picker comes before the subtask list, so its Add button is first.
+      await user.click(within(editor()).getAllByRole('button', { name: 'Add' })[0]!);
+      await user.click(within(editor()).getByRole('button', { name: 'Add task' }));
+      // A new task starts with the default "at the deadline" reminder.
+      await vi.waitFor(() => {
+        const specs = service.list()[0]?.reminders.map((item) => item.spec) ?? [];
+        expect(specs).toHaveLength(4);
+        expect(
+          specs
+            .filter((spec) => spec.kind === 'offset')
+            .map((spec) => spec.offsetMinutes)
+            .sort((a, b) => a - b),
+        ).toEqual([0, 60, 1440]);
+        expect(specs.filter((spec) => spec.kind === 'custom')).toHaveLength(1);
+      });
+    });
   });
 });

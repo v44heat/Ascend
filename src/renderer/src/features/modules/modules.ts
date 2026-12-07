@@ -1,6 +1,9 @@
 import type { PageId } from '../../navigation';
 
-export type ModulePageId = Exclude<PageId, 'overview' | 'tasks' | 'settings' | 'about'>;
+export type ModulePageId = Exclude<
+  PageId,
+  'overview' | 'tasks' | 'calendar' | 'reminders' | 'settings' | 'about'
+>;
 
 export interface ModulePlan {
   phase: number;
@@ -8,42 +11,6 @@ export interface ModulePlan {
 }
 
 export const MODULE_PLANS: Record<ModulePageId, ModulePlan> = {
-  calendar: {
-    phase: 3,
-    capabilities: [
-      {
-        title: 'Month, week and day views',
-        detail: 'Move between periods and jump back to today.',
-      },
-      { title: 'Task deadlines', detail: 'Select an event to open the task behind it.' },
-      {
-        title: 'Distinct event types',
-        detail: 'Deadlines and reminders first; milestones and habits join later.',
-      },
-    ],
-  },
-  reminders: {
-    phase: 3,
-    capabilities: [
-      {
-        title: 'Windows notifications',
-        detail: 'Scheduled by the background process, not this window.',
-      },
-      {
-        title: 'Several reminders per task',
-        detail: 'A day before, an hour before, at the deadline or a custom time.',
-      },
-      {
-        title: 'Snooze, dismiss and history',
-        detail: 'Missed reminders are recovered at startup.',
-      },
-      {
-        title: 'System tray',
-        detail:
-          'Reminders continue after the window closes. They cannot fire while the PC is off or asleep.',
-      },
-    ],
-  },
   projects: {
     phase: 4,
     capabilities: [

@@ -38,7 +38,7 @@ test('runs securely and keeps preferences across a restart', async () => {
   expect(exposure).toEqual({
     require: 'undefined',
     process: 'undefined',
-    bridge: ['activity', 'app', 'categories', 'platform', 'settings', 'tasks'],
+    bridge: ['activity', 'app', 'categories', 'platform', 'reminders', 'settings', 'tasks'],
   });
 
   const rejected = await page.evaluate(() =>
@@ -88,4 +88,76 @@ test('stores tasks in SQLite and keeps them across a restart', async () => {
   await page.getByRole('button', { name: /^Completed/ }).click();
   await expect(page.getByRole('button', { name: /^Prepare presentation/ })).toBeVisible();
   await app.close();
+});
+
+test('fires a reminder from the background after the window is closed', async () => {
+  test.setTimeout(240_000);
+  const app = await launch();
+  const page = await app.firstWindow();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+  type Bridge = {
+    settings: { update: (patch: unknown) => Promise<unknown> };
+    tasks: { create: (input: unknown) => Promise<unknown> };
+    reminders: {
+      snapshot: () => Promise<{
+        ok: boolean;
+        data: { history: { event: string; taskTitle: string }[] };
+      }>;
+    };
+  };
+
+  // Keep running in the tray instead of quitting, then schedule a reminder about a minute away.
+  await page.evaluate(async () => {
+    const api = (globalThis as unknown as { ascend: Bridge }).ascend;
+    await api.settings.update({ backgroundMode: 'tray' });
+    const at = new Date(Date.now() + 70_000);
+    const pad = (value: number) => String(value).padStart(2, '0');
+    await api.tasks.create({
+      title: 'Background reminder',
+      description: '',
+      categoryId: null,
+      priority: 'medium',
+      status: 'pending',
+      startDate: null,
+      dueDate: null,
+      dueTime: null,
+      recurrence: null,
+      subtasks: [],
+      reminders: [
+        {
+          kind: 'custom',
+          date: `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`,
+          time: `${pad(at.getHours())}:${pad(at.getMinutes())}`,
+        },
+      ],
+    });
+  });
+
+  // Closing the window hides it; the process and its scheduler keep running.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
+  await expect
+    .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible()))
+    .toBe(false);
+
+  // The notification may be shown or, where the system has none, recorded as not shown.
+  // Either way the main process handled it with no window open.
+  await expect
+    .poll(
+      async () => {
+        const result = await page.evaluate(() =>
+          (globalThis as unknown as { ascend: Bridge }).ascend.reminders.snapshot(),
+        );
+        return result.data.history.filter((entry) => entry.taskTitle === 'Background reminder');
+      },
+      { timeout: 180_000, intervals: [2_000] },
+    )
+    .not.toHaveLength(0);
+  const result = await page.evaluate(() =>
+    (globalThis as unknown as { ascend: Bridge }).ascend.reminders.snapshot(),
+  );
+  expect(['delivered', 'unavailable']).toContain(
+    result.data.history.find((entry) => entry.taskTitle === 'Background reminder')?.event,
+  );
+  await app.evaluate(({ app: electronApp }) => electronApp.exit(0));
 });

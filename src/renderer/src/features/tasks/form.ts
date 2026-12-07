@@ -34,6 +34,9 @@ export const taskFormSchema = z
         done: z.boolean(),
       }),
     ),
+    /** Minutes before the deadline. Only used while the task has a due date. */
+    reminderOffsets: z.array(z.number()),
+    customReminders: z.array(z.object({ date: z.string(), time: z.string() })),
   })
   .superRefine((values, context) => {
     const interval = Number(values.interval);
@@ -56,15 +59,29 @@ export const taskFormSchema = z
 
 export type TaskFormValues = z.infer<typeof taskFormSchema>;
 
-export function toFormValues(task: Task | null, defaultPriority: Priority): TaskFormValues {
+export interface NewTaskDefaults {
+  priority: Priority;
+  /** Reminder offsets added to a new task. */
+  reminders: number[];
+  dueDate?: string | undefined;
+}
+
+export function toFormValues(task: Task | null, defaults: NewTaskDefaults): TaskFormValues {
+  const specs = task?.reminders.map((reminder) => reminder.spec) ?? [];
   return {
     title: task?.title ?? '',
     description: task?.description ?? '',
     categoryId: task?.categoryId ?? '',
-    priority: task?.priority ?? defaultPriority,
+    priority: task?.priority ?? defaults.priority,
     status: task?.status ?? 'pending',
     startDate: task?.startDate ?? '',
-    dueDate: task?.dueDate ?? '',
+    dueDate: task ? (task.dueDate ?? '') : (defaults.dueDate ?? ''),
+    reminderOffsets: task
+      ? specs.flatMap((spec) => (spec.kind === 'offset' ? [spec.offsetMinutes] : []))
+      : defaults.reminders,
+    customReminders: specs.flatMap((spec) =>
+      spec.kind === 'custom' ? [{ date: spec.date, time: spec.time }] : [],
+    ),
     dueTime: task?.dueTime ?? '',
     repeat: task?.recurrence?.frequency ?? 'none',
     interval: String(task?.recurrence?.interval ?? 1),
@@ -94,5 +111,14 @@ export function toTaskInput(values: TaskFormValues): TaskInput {
         title: title.trim(),
         done,
       })),
+    reminders: [
+      ...(values.dueDate
+        ? values.reminderOffsets.map((offsetMinutes) => ({
+            kind: 'offset' as const,
+            offsetMinutes,
+          }))
+        : []),
+      ...values.customReminders.map(({ date, time }) => ({ kind: 'custom' as const, date, time })),
+    ],
   };
 }

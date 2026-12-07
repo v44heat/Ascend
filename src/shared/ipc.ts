@@ -1,3 +1,4 @@
+import type { ReminderNotice, ReminderSnapshot } from './reminders';
 import type { Settings, SettingsPatch } from './settings';
 import type {
   ActivityEntry,
@@ -28,9 +29,22 @@ export const IPC = {
   categoriesUpdate: 'categories:update',
   categoriesDelete: 'categories:delete',
   activitySummary: 'activity:summary',
+  remindersSnapshot: 'reminders:snapshot',
+  remindersSnooze: 'reminders:snooze',
+  remindersDismiss: 'reminders:dismiss',
+  remindersDismissAll: 'reminders:dismiss-all',
 } as const;
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC];
+
+/** Messages the main process pushes to the window. They carry no data the window must trust. */
+export const EVENTS = {
+  remindersChanged: 'events:reminders-changed',
+  navigate: 'events:navigate',
+} as const;
+
+export const NAVIGATION_TARGETS = ['reminders'] as const;
+export type NavigationTarget = (typeof NAVIGATION_TARGETS)[number];
 
 export type IpcErrorCode = 'INVALID_REQUEST' | 'FORBIDDEN' | 'NOT_FOUND' | 'CONFLICT' | 'INTERNAL';
 
@@ -60,6 +74,16 @@ export interface AscendApi {
   };
   app: {
     getInfo: () => Promise<IpcResult<AppInfo>>;
+    /** Runs when a notification is clicked. Returns a function that stops listening. */
+    onNavigate: (listener: (target: NavigationTarget) => void) => () => void;
+  };
+  reminders: {
+    snapshot: () => Promise<IpcResult<ReminderSnapshot>>;
+    snooze: (id: string, minutes: number) => Promise<IpcResult<ReminderNotice>>;
+    dismiss: (id: string) => Promise<IpcResult<ReminderNotice>>;
+    dismissAll: () => Promise<IpcResult<null>>;
+    /** Runs when a reminder fires or changes in the background. */
+    onChanged: (listener: () => void) => () => void;
   };
   tasks: {
     list: () => Promise<IpcResult<TaskSnapshot>>;
