@@ -1,6 +1,8 @@
+import { CalendarPage } from '../../features/calendar/CalendarPage';
 import { AboutPage } from '../../features/about/AboutPage';
 import { ModulePage } from '../../features/modules/ModulePage';
 import { OverviewPage } from '../../features/overview/OverviewPage';
+import { RemindersPage } from '../../features/reminders/RemindersPage';
 import { SettingsPage } from '../../features/settings/SettingsPage';
 import { TasksPage } from '../../features/tasks/TasksPage';
 import type { PageId } from '../../navigation';
@@ -11,6 +13,10 @@ export function PageContent({ page }: { page: PageId }) {
       return <OverviewPage />;
     case 'tasks':
       return <TasksPage />;
+    case 'calendar':
+      return <CalendarPage />;
+    case 'reminders':
+      return <RemindersPage />;
     case 'settings':
       return <SettingsPage />;
     case 'about':

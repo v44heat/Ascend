@@ -78,4 +78,42 @@ export const MIGRATIONS: readonly string[] = [
   CREATE INDEX idx_activity_entity ON activity_logs(entity_type, entity_id);
   CREATE INDEX idx_activity_time ON activity_logs(occurred_at);
   `,
+  // Phase 3: reminders and the record of every notification.
+  `
+  CREATE TABLE reminders (
+    id             TEXT PRIMARY KEY,
+    task_id        TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    kind           TEXT NOT NULL CHECK (kind IN ('offset','custom')),
+    offset_minutes INTEGER CHECK (offset_minutes BETWEEN 0 AND 43200),
+    custom_date    TEXT,
+    custom_time    TEXT,
+    fire_at        TEXT NOT NULL,
+    status         TEXT NOT NULL CHECK (status IN ('pending','fired','dismissed')),
+    snooze_count   INTEGER NOT NULL DEFAULT 0,
+    fired_at       TEXT,
+    created_at     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL,
+    CHECK ((kind = 'offset') = (offset_minutes IS NOT NULL)),
+    CHECK ((kind = 'custom') = (custom_date IS NOT NULL AND custom_time IS NOT NULL))
+  );
+  -- A task cannot hold the same reminder twice.
+  CREATE UNIQUE INDEX idx_reminders_identity ON reminders(
+    task_id, kind, COALESCE(offset_minutes, -1), COALESCE(custom_date, ''), COALESCE(custom_time, '')
+  );
+  CREATE INDEX idx_reminders_due ON reminders(fire_at) WHERE status = 'pending';
+  CREATE INDEX idx_reminders_task ON reminders(task_id);
+
+  -- Kept even after a reminder or task changes, so it stores the title it showed.
+  CREATE TABLE notification_logs (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    reminder_id   TEXT REFERENCES reminders(id) ON DELETE SET NULL,
+    task_id       TEXT,
+    task_title    TEXT NOT NULL,
+    event         TEXT NOT NULL CHECK (event IN ('delivered','missed','unavailable','snoozed','dismissed')),
+    scheduled_for TEXT,
+    occurred_at   TEXT NOT NULL,
+    detail        TEXT NOT NULL DEFAULT ''
+  );
+  CREATE INDEX idx_notification_time ON notification_logs(occurred_at);
+  `,
 ];

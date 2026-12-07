@@ -9,7 +9,6 @@ import { Popover } from '../ui/Popover';
 
 // Modules that cannot create records yet open their page instead.
 const PLANNED: { label: string; icon: LucideIcon; page: PageId; phase: number }[] = [
-  { label: 'Reminder', icon: BellRing, page: 'reminders', phase: 3 },
   { label: 'Goal or project', icon: Target, page: 'projects', phase: 4 },
   { label: 'Habit', icon: Repeat, page: 'habits', phase: 5 },
 ];
@@ -51,6 +50,17 @@ export function QuickAdd() {
             <ListChecks size={15} className="text-accent-ink" aria-hidden />
             <span className="flex-1 text-left">New task</span>
             <kbd className="font-sans text-xs text-faint">Ctrl N</kbd>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              close();
+              navigate('reminders');
+            }}
+            className="flex h-9 w-full items-center gap-3 rounded-lg px-2.5 text-[13px] hover:bg-raised"
+          >
+            <BellRing size={15} className="text-accent-ink" aria-hidden />
+            <span className="flex-1 text-left">Reminders</span>
           </button>
           <p className="mt-1 border-t border-line px-2.5 pt-2 pb-1 text-xs text-muted">
             Coming in later phases

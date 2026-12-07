@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Plus, X } from 'lucide-react';
 import { useEffect, useState, type KeyboardEvent } from 'react';
 import { useFieldArray, useForm, useWatch } from 'react-hook-form';
+import { specKey } from '../../../../shared/reminders';
 import { LIMITS, PRIORITIES, STATUSES, type Task } from '../../../../shared/tasks';
 import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
@@ -10,19 +11,22 @@ import { Field, Input, Select, TextArea } from '../../components/ui/Field';
 import { IconButton } from '../../components/ui/IconButton';
 import { useSettings } from '../../stores/settings';
 import { useTasks } from '../../stores/tasks';
-import { useTaskView } from '../../stores/taskView';
+import { useTaskView, type EditorPreset } from '../../stores/taskView';
 import { CategoryManager } from './CategoryManager';
 import { taskFormSchema, toFormValues, toTaskInput, type TaskFormValues } from './form';
 import { PRIORITY_LABELS, STATUS_LABELS } from './labels';
+import { ReminderPicker } from './ReminderPicker';
 import { TaskHistory } from './TaskHistory';
 
 const UNITS = { daily: 'days', weekly: 'weeks', monthly: 'months' };
 
-function EditorForm({ task }: { task: Task | null }) {
+function EditorForm({ task, preset }: { task: Task | null; preset: EditorPreset }) {
   const close = useTaskView((state) => state.closeEditor);
   const categories = useTasks((state) => state.categories);
   const { save, remove } = useTasks.getState();
   const defaultPriority = useSettings((state) => state.settings.defaultPriority);
+  const defaultReminders = useSettings((state) => state.settings.defaultReminders);
+  const existingReminders = new Set(task?.reminders.map((reminder) => specKey(reminder.spec)));
 
   const {
     register,
@@ -33,7 +37,11 @@ function EditorForm({ task }: { task: Task | null }) {
     formState: { errors, isDirty, isSubmitting },
   } = useForm<TaskFormValues>({
     resolver: zodResolver(taskFormSchema),
-    defaultValues: toFormValues(task, defaultPriority),
+    defaultValues: toFormValues(task, {
+      priority: defaultPriority,
+      reminders: defaultReminders,
+      dueDate: preset.dueDate,
+    }),
   });
   const subtasks = useFieldArray({ control, name: 'subtasks' });
   const repeat = useWatch({ control, name: 'repeat' });
@@ -181,6 +189,8 @@ function EditorForm({ task }: { task: Task | null }) {
               )}
             </div>
 
+            <ReminderPicker control={control} setValue={setValue} existing={existingReminders} />
+
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-1 text-xs font-medium text-muted">Subtasks</legend>
               {subtasks.fields.map((field, index) => (
@@ -274,5 +284,5 @@ export function TaskEditor() {
   const ready = useTasks((state) => state.status === 'ready');
   const task = useTasks((state) => state.tasks.find((item) => item.id === editor?.taskId) ?? null);
   if (!editor || !ready || (editor.taskId && !task)) return null;
-  return <EditorForm key={editor.taskId ?? 'new'} task={task} />;
+  return <EditorForm key={editor.taskId ?? 'new'} task={task} preset={editor.preset} />;
 }

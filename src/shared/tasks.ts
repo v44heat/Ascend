@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import { isDateKey } from './dates';
+import { dateSchema, idSchema, timeSchema } from './fields';
+import { reminderProblems, remindersField, type Reminder } from './reminders';
+
+export { idSchema };
 
 export const PRIORITIES = ['low', 'medium', 'high', 'critical'] as const;
 export const STATUSES = ['pending', 'in_progress', 'completed', 'cancelled'] as const;
@@ -23,9 +26,6 @@ export type CategoryColor = (typeof CATEGORY_COLORS)[number];
 
 export const LIMITS = { title: 200, description: 5000, categoryName: 40, subtasks: 100 } as const;
 
-export const idSchema = z.uuid();
-const dateSchema = z.string().refine(isDateKey, 'Enter a valid date.');
-const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Enter a valid time.');
 const titleSchema = z
   .string()
   .trim()
@@ -66,6 +66,9 @@ export function scheduleProblems(task: Schedule) {
   return problems;
 }
 
+const reminders = (task: { dueDate: string | null; reminders?: Reminder['spec'][] | undefined }) =>
+  reminderProblems(task, task.reminders ?? []);
+
 export const taskInputSchema = z
   .strictObject({
     title: titleSchema,
@@ -78,10 +81,16 @@ export const taskInputSchema = z
     dueTime: timeSchema.nullable(),
     recurrence: recurrenceSchema.nullable(),
     subtasks: z.array(subtaskInputSchema).max(LIMITS.subtasks),
+    /** The complete set of reminders. Leave it out to keep the task's reminders as they are. */
+    reminders: remindersField.optional(),
   })
   .superRefine((task, context) => {
     for (const problem of scheduleProblems(task)) {
       context.addIssue({ code: 'custom', path: [problem.field], message: problem.message });
+    }
+    const reminderProblem = reminders(task);
+    if (reminderProblem) {
+      context.addIssue({ code: 'custom', path: ['reminders'], message: reminderProblem });
     }
   });
 export type TaskInput = z.infer<typeof taskInputSchema>;
@@ -128,6 +137,7 @@ export interface Task {
   updatedAt: string;
   completedAt: string | null;
   subtasks: Subtask[];
+  reminders: Reminder[];
 }
 
 export interface TaskSnapshot {

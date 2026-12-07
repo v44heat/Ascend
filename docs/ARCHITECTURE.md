@@ -11,7 +11,8 @@ Main process
    ├─ ipc/            sender check → Zod validation → operation → safe result
    ├─ services/       business rules, one transaction per change
    ├─ repositories/   all SQL
-   └─ db/             connection, integrity check, migrations
+   ├─ db/             connection, integrity check, migrations
+   └─ scheduler, notifier, tray    reminders, with or without a window
           │
        ascend.db (SQLite)
 ```
@@ -65,8 +66,8 @@ version of ASCEND, is left untouched and the app explains why it cannot start.
 `user_version`. A released migration is never edited. Pending ones run in a single transaction.
 Before an existing database is upgraded, a copy is written to `ascend.db.before-vN`.
 
-**Tables.** `settings`, `categories`, `tasks`, `subtasks`, `task_completions`, `activity_logs`. Later
-phases add their own tables and columns (reminders in Phase 3, projects in Phase 4).
+**Tables.** `settings`, `categories`, `tasks`, `subtasks`, `task_completions`, `activity_logs`,
+`reminders`, `notification_logs`. Later phases add their own (projects in Phase 4).
 
 **Deletion and history.** Deleting a task sets `deleted_at`, so it can be undone and its history
 survives. Reopening a task marks its completion record reverted rather than removing it. Deleting a
@@ -91,6 +92,37 @@ A timed task is overdue once its time has passed; an untimed one once its day ha
 - Monthly tasks remember their day of the month: 31 January is followed by the end of February, then
   31 March.
 - Reopening a task withdraws its successor if the successor has not been changed.
+
+## Reminders
+
+Reminders live in SQLite and are fired by the main process, never the renderer.
+
+- **Model.** A reminder is either an offset before the deadline or a custom date and time. Its
+  `fire_at` is a UTC timestamp. Status is `pending`, `fired` (waiting for attention) or `dismissed`.
+  Snoozing returns it to `pending` with a new `fire_at`.
+- **Scheduler** (`reminder-scheduler.ts`). One timer, set for the next due reminder and never longer
+  than 30 seconds, plus a check on resume, unlock and any task or reminder change. Because the timer
+  is short, a clock change or a sleep corrects itself.
+- **Firing.** `ReminderService.collectDue` marks reminders fired and writes their log rows in one
+  transaction, then the notifier is asked to show them. A crash between the two loses a toast, never
+  duplicates one. Reminders for finished or deleted tasks are dismissed without a notification.
+- **Missed.** A reminder more than five minutes late is logged as missed. This is how reminders
+  that came due while the PC was off or asleep are recovered at startup.
+- **Grouping.** Four or more due together become one notification.
+- **Notifier** (`electron-notifier.ts`). Wraps Electron's `Notification`. If the system cannot show
+  one, the failure is logged as `unavailable` and the reminder stays in the app.
+- **Background** (`background.ts`, `tray.ts`). On window close ASCEND quits, hides to the tray or
+  asks, according to the `backgroundMode` setting. It asks only when reminders are pending. The
+  tray is created when first needed. `--hidden` (set by "Start with Windows") starts without a
+  window.
+- **IPC.** `reminders:snapshot`, `snooze`, `dismiss`, `dismiss-all`; events `reminders-changed` and
+  `navigate`. The renderer shows a copy and reloads on `reminders-changed`.
+
+## Calendar
+
+Calendar events are derived in the renderer from tasks and their reminders (`calendar/events.ts`);
+nothing about them is stored. Dates are local day keys, so a deadline never changes day. The view,
+date and visible layers are held in memory only.
 
 ## Design system
 

@@ -12,6 +12,8 @@ function chromeColors() {
 export function createMainWindow(options: {
   devServerUrl: string | undefined;
   isPackaged: boolean;
+  /** False when ASCEND starts in the tray and should not open a window yet. */
+  showOnReady?: boolean;
 }): BrowserWindow {
   const colors = chromeColors();
   const isWindows = process.platform === 'win32';
@@ -53,7 +55,9 @@ export function createMainWindow(options: {
   };
   nativeTheme.on('updated', syncChrome);
   window.once('closed', () => nativeTheme.off('updated', syncChrome));
-  window.once('ready-to-show', () => window.show());
+  window.once('ready-to-show', () => {
+    if (options.showOnReady !== false) window.show();
+  });
 
   window.loadURL(options.devServerUrl ?? APP_URL).catch((error: unknown) => {
     console.error('Failed to load the ASCEND interface.', error);

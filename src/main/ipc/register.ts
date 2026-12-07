@@ -11,7 +11,9 @@ import {
   taskStatusChangeSchema,
   taskUpdateSchema,
 } from '../../shared/tasks';
+import { snoozeSchema } from '../../shared/reminders';
 import type { CategoryService } from '../services/category-service';
+import type { ReminderService } from '../services/reminder-service';
 import type { SettingsService } from '../services/settings-service';
 import type { TaskService } from '../services/task-service';
 import { isTrustedUrl } from '../trusted-origin';
@@ -21,14 +23,25 @@ interface Dependencies {
   settings: SettingsService;
   tasks: TaskService;
   categories: CategoryService;
+  reminders: ReminderService;
   databasePath: string;
   devServerUrl: string | undefined;
   onSettingsChanged: (settings: Settings) => void;
+  /** Called after anything that can change when a reminder is due. */
+  onRemindersAffected: () => void;
 }
 
 export function registerIpcHandlers(dependencies: Dependencies) {
-  const { settings, tasks, categories, databasePath, devServerUrl, onSettingsChanged } =
-    dependencies;
+  const {
+    settings,
+    tasks,
+    categories,
+    reminders,
+    databasePath,
+    devServerUrl,
+    onSettingsChanged,
+    onRemindersAffected,
+  } = dependencies;
   const noInput = z.undefined();
   const isTrustedSender = (url: string) => isTrustedUrl(url, devServerUrl);
 
@@ -64,14 +77,41 @@ export function registerIpcHandlers(dependencies: Dependencies) {
     isPackaged: app.isPackaged,
   }));
 
+  /** Runs a change, then lets the scheduler look at the database again. */
+  const affecting =
+    <A extends unknown[], R>(run: (...args: A) => R) =>
+    (...args: A): R => {
+      const result = run(...args);
+      onRemindersAffected();
+      return result;
+    };
+
   handle(IPC.tasksList, noInput, () => ({ tasks: tasks.list(), categories: categories.list() }));
-  handle(IPC.tasksCreate, taskInputSchema, (input) => tasks.create(input));
-  handle(IPC.tasksUpdate, taskUpdateSchema, ({ id, input }) => tasks.update(id, input));
-  handle(IPC.tasksSetStatus, taskStatusChangeSchema, ({ id, status }) =>
-    tasks.setStatus(id, status),
+  handle(
+    IPC.tasksCreate,
+    taskInputSchema,
+    affecting((input) => tasks.create(input)),
   );
-  handle(IPC.tasksDelete, idSchema, (id) => tasks.delete(id));
-  handle(IPC.tasksRestore, idSchema, (id) => tasks.restore(id));
+  handle(
+    IPC.tasksUpdate,
+    taskUpdateSchema,
+    affecting(({ id, input }) => tasks.update(id, input)),
+  );
+  handle(
+    IPC.tasksSetStatus,
+    taskStatusChangeSchema,
+    affecting(({ id, status }) => tasks.setStatus(id, status)),
+  );
+  handle(
+    IPC.tasksDelete,
+    idSchema,
+    affecting((id) => tasks.delete(id)),
+  );
+  handle(
+    IPC.tasksRestore,
+    idSchema,
+    affecting((id) => tasks.restore(id)),
+  );
   handle(IPC.tasksToggleSubtask, subtaskToggleSchema, ({ subtaskId, done }) =>
     tasks.toggleSubtask(subtaskId, done),
   );
@@ -82,4 +122,21 @@ export function registerIpcHandlers(dependencies: Dependencies) {
   );
   handle(IPC.categoriesDelete, idSchema, (id) => categories.delete(id));
   handle(IPC.activitySummary, noInput, () => tasks.summary());
+
+  handle(IPC.remindersSnapshot, noInput, () => reminders.snapshot());
+  handle(
+    IPC.remindersSnooze,
+    snoozeSchema,
+    affecting(({ id, minutes }) => reminders.snooze(id, minutes)),
+  );
+  handle(
+    IPC.remindersDismiss,
+    idSchema,
+    affecting((id) => reminders.dismiss(id)),
+  );
+  handle(
+    IPC.remindersDismissAll,
+    noInput,
+    affecting(() => reminders.dismissAll()),
+  );
 }
