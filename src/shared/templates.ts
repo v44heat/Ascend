@@ -1,0 +1,212 @@
+import type { Priority } from './tasks';
+import type { ProjectTemplate, TemplateMilestone } from './projects';
+
+type Step = Partial<Omit<TemplateMilestone, 'title'>> & { title: string };
+
+const step = (milestone: Step): TemplateMilestone => ({
+  description: '',
+  instructions: '',
+  priority: 'medium' as Priority,
+  weight: 1,
+  offsetDays: null,
+  checklist: [],
+  dependsOn: [],
+  ...milestone,
+});
+
+/** Templates that ship with ASCEND. They are the same for everyone and cannot be edited. */
+export const BUILTIN_TEMPLATES: readonly ProjectTemplate[] = [
+  {
+    id: 'builtin-software-release',
+    name: 'Software release',
+    description: 'From a written scope to a shipped, documented release.',
+    builtin: true,
+    weighted: true,
+    milestones: [
+      step({
+        title: 'Define the scope',
+        description: 'Agree what is in this release and what is not.',
+        instructions: 'Write the scope down in one page and get it approved before building.',
+        priority: 'high',
+        weight: 2,
+        offsetDays: 3,
+        checklist: ['List the features', 'List what is out of scope', 'Agree the release date'],
+      }),
+      step({
+        title: 'Build',
+        description: 'Implement the agreed scope.',
+        priority: 'high',
+        weight: 5,
+        offsetDays: 28,
+        checklist: ['Implement features', 'Write unit tests', 'Review the code'],
+        dependsOn: [0],
+      }),
+      step({
+        title: 'Test and fix',
+        description: 'Find and fix problems before anyone else does.',
+        priority: 'high',
+        weight: 3,
+        offsetDays: 40,
+        checklist: ['Run the full test suite', 'Try it by hand end to end', 'Fix blocking bugs'],
+        dependsOn: [1],
+      }),
+      step({
+        title: 'Document',
+        description: 'Write the notes people need to use and install it.',
+        weight: 1,
+        offsetDays: 42,
+        checklist: ['Update the README', 'Write release notes'],
+        dependsOn: [1],
+      }),
+      step({
+        title: 'Release',
+        description: 'Package, publish and tell people.',
+        priority: 'critical',
+        weight: 2,
+        offsetDays: 45,
+        checklist: ['Tag the version', 'Publish the build', 'Announce it'],
+        dependsOn: [2, 3],
+      }),
+    ],
+  },
+  {
+    id: 'builtin-research-paper',
+    name: 'Research paper',
+    description: 'A paper or dissertation from reading to submission.',
+    builtin: true,
+    weighted: true,
+    milestones: [
+      step({
+        title: 'Choose the question',
+        priority: 'high',
+        weight: 1,
+        offsetDays: 7,
+        checklist: ['Draft three possible questions', 'Talk to your supervisor', 'Pick one'],
+      }),
+      step({
+        title: 'Literature review',
+        weight: 3,
+        offsetDays: 35,
+        checklist: ['Collect sources', 'Read and note each source', 'Write the review'],
+        dependsOn: [0],
+      }),
+      step({
+        title: 'Method and data',
+        weight: 3,
+        offsetDays: 63,
+        checklist: ['Describe the method', 'Collect or prepare the data', 'Run the analysis'],
+        dependsOn: [0],
+      }),
+      step({
+        title: 'First draft',
+        priority: 'high',
+        weight: 4,
+        offsetDays: 91,
+        checklist: ['Write each section', 'Add figures and tables', 'Complete the references'],
+        dependsOn: [1, 2],
+      }),
+      step({
+        title: 'Revise',
+        weight: 2,
+        offsetDays: 105,
+        checklist: ['Collect feedback', 'Revise the draft', 'Proofread'],
+        dependsOn: [3],
+      }),
+      step({
+        title: 'Submit',
+        priority: 'critical',
+        weight: 1,
+        offsetDays: 112,
+        checklist: ['Check the formatting rules', 'Submit and keep the receipt'],
+        dependsOn: [4],
+      }),
+    ],
+  },
+  {
+    id: 'builtin-learn-skill',
+    name: 'Learn a new skill',
+    description: 'A steady path from the basics to something you have built.',
+    builtin: true,
+    weighted: false,
+    milestones: [
+      step({
+        title: 'Set a clear target',
+        offsetDays: 2,
+        checklist: ['Write what you will be able to do', 'Choose the resources'],
+      }),
+      step({
+        title: 'Learn the fundamentals',
+        offsetDays: 21,
+        checklist: ['Work through the core material', 'Take notes', 'Test yourself'],
+        dependsOn: [0],
+      }),
+      step({
+        title: 'Practise with exercises',
+        offsetDays: 42,
+        checklist: ['Do ten small exercises', 'Review the mistakes'],
+        dependsOn: [1],
+      }),
+      step({
+        title: 'Build something real',
+        priority: 'high',
+        offsetDays: 70,
+        checklist: ['Pick a small project', 'Build it', 'Show it to someone'],
+        dependsOn: [2],
+      }),
+      step({
+        title: 'Review and plan next steps',
+        offsetDays: 77,
+        checklist: ['Write what worked', 'Choose what to learn next'],
+        dependsOn: [3],
+      }),
+    ],
+  },
+  {
+    id: 'builtin-event',
+    name: 'Event planning',
+    description: 'Plan an event so nothing is left to the last week.',
+    builtin: true,
+    weighted: false,
+    milestones: [
+      step({
+        title: 'Set date, budget and guest list',
+        priority: 'high',
+        offsetDays: 3,
+        checklist: ['Choose the date', 'Set the budget', 'Draft the guest list'],
+      }),
+      step({
+        title: 'Book the venue',
+        priority: 'high',
+        offsetDays: 14,
+        checklist: ['Compare venues', 'Pay the deposit'],
+        dependsOn: [0],
+      }),
+      step({
+        title: 'Send invitations',
+        offsetDays: 21,
+        checklist: ['Write the invitation', 'Send it', 'Track replies'],
+        dependsOn: [1],
+      }),
+      step({
+        title: 'Arrange food, equipment and helpers',
+        offsetDays: 35,
+        checklist: ['Order the food', 'Hire equipment', 'Ask helpers'],
+        dependsOn: [1],
+      }),
+      step({
+        title: 'Final check',
+        priority: 'high',
+        offsetDays: 42,
+        checklist: ['Confirm every booking', 'Share the schedule'],
+        dependsOn: [2, 3],
+      }),
+      step({
+        title: 'Event day',
+        priority: 'critical',
+        offsetDays: 44,
+        checklist: ['Set up', 'Run the event', 'Pack up and say thanks'],
+        dependsOn: [4],
+      }),
+    ],
+  },
+];

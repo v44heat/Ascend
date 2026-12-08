@@ -5,6 +5,7 @@ export function taskInput(overrides: Partial<TaskInput> = {}): TaskInput {
     title: 'Write report',
     description: '',
     categoryId: null,
+    projectId: null,
     priority: 'medium',
     status: 'pending',
     startDate: null,

@@ -1,3 +1,14 @@
+import type {
+  Goal,
+  GoalInput,
+  OpenLinkResult,
+  Project,
+  ProjectHistoryEntry,
+  ProjectInput,
+  ProjectsSnapshot,
+  ProjectTemplate,
+  MilestoneInput,
+} from './projects';
 import type { ReminderNotice, ReminderSnapshot } from './reminders';
 import type { Settings, SettingsPatch } from './settings';
 import type {
@@ -33,6 +44,27 @@ export const IPC = {
   remindersSnooze: 'reminders:snooze',
   remindersDismiss: 'reminders:dismiss',
   remindersDismissAll: 'reminders:dismiss-all',
+  projectsSnapshot: 'projects:snapshot',
+  goalsCreate: 'goals:create',
+  goalsUpdate: 'goals:update',
+  goalsSetArchived: 'goals:set-archived',
+  goalsDelete: 'goals:delete',
+  projectsCreate: 'projects:create',
+  projectsUpdate: 'projects:update',
+  projectsSetArchived: 'projects:set-archived',
+  projectsDelete: 'projects:delete',
+  projectsHistory: 'projects:history',
+  milestonesCreate: 'milestones:create',
+  milestonesUpdate: 'milestones:update',
+  milestonesSetDone: 'milestones:set-done',
+  milestonesDelete: 'milestones:delete',
+  milestonesReorder: 'milestones:reorder',
+  checklistToggle: 'milestones:toggle-checklist',
+  templatesSave: 'templates:save',
+  templatesDelete: 'templates:delete',
+  templatesUse: 'templates:use',
+  linksOpen: 'links:open',
+  linksChooseFile: 'links:choose-file',
 } as const;
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC];
@@ -102,6 +134,48 @@ export interface AscendApi {
   };
   activity: {
     summary: () => Promise<IpcResult<ActivitySummary>>;
+  };
+  projects: {
+    snapshot: () => Promise<IpcResult<ProjectsSnapshot>>;
+    create: (input: ProjectInput) => Promise<IpcResult<Project>>;
+    update: (id: string, input: ProjectInput) => Promise<IpcResult<Project>>;
+    setArchived: (id: string, archived: boolean) => Promise<IpcResult<Project>>;
+    delete: (id: string) => Promise<IpcResult<null>>;
+    history: (id: string) => Promise<IpcResult<ProjectHistoryEntry[]>>;
+  };
+  goals: {
+    create: (input: GoalInput) => Promise<IpcResult<Goal>>;
+    update: (id: string, input: GoalInput) => Promise<IpcResult<Goal>>;
+    setArchived: (id: string, archived: boolean) => Promise<IpcResult<Goal>>;
+    delete: (id: string) => Promise<IpcResult<null>>;
+  };
+  milestones: {
+    create: (projectId: string, input: MilestoneInput) => Promise<IpcResult<Project>>;
+    update: (id: string, input: MilestoneInput, override?: boolean) => Promise<IpcResult<Project>>;
+    setDone: (id: string, done: boolean, override?: boolean) => Promise<IpcResult<Project>>;
+    delete: (id: string) => Promise<IpcResult<Project>>;
+    reorder: (projectId: string, ids: string[]) => Promise<IpcResult<Project>>;
+    toggleChecklistItem: (itemId: string, done: boolean) => Promise<IpcResult<Project>>;
+  };
+  templates: {
+    saveProject: (
+      projectId: string,
+      name: string,
+      description: string,
+    ) => Promise<IpcResult<ProjectTemplate[]>>;
+    delete: (id: string) => Promise<IpcResult<ProjectTemplate[]>>;
+    createProject: (request: {
+      templateId: string;
+      title: string;
+      goalId: string | null;
+      startDate: string | null;
+    }) => Promise<IpcResult<Project>>;
+  };
+  links: {
+    /** Opens a saved web link in the browser, or shows a saved file in its folder. */
+    open: (id: string) => Promise<IpcResult<OpenLinkResult>>;
+    /** Lets the person pick a file. The path is returned; nothing is read or opened. */
+    chooseFile: () => Promise<IpcResult<string | null>>;
   };
 }
 

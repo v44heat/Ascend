@@ -6,11 +6,13 @@ import { BackgroundController } from './background';
 import { openDatabase, type Db } from './db/database';
 import { electronNotifier } from './electron-notifier';
 import { registerIpcHandlers } from './ipc/register';
+import { createLinkActions } from './link-actions';
 import { registerAppScheme, serveRenderer } from './protocol';
 import { denyWebPermissions, disableSpellCheckerDownloads, hardenApplication } from './security';
 import { CategoryRepository } from './repositories/category-repository';
 import { SettingsRepository } from './repositories/settings-repository';
 import { CategoryService } from './services/category-service';
+import { ProjectService } from './services/project-service';
 import { ReminderScheduler } from './services/reminder-scheduler';
 import { ReminderService } from './services/reminder-service';
 import { SettingsService } from './services/settings-service';
@@ -112,6 +114,8 @@ async function start() {
 
   registerIpcHandlers({
     settings,
+    projects: new ProjectService(database),
+    links: createLinkActions(() => mainWindow),
     tasks: new TaskService(database),
     categories: new CategoryService(new CategoryRepository(database)),
     reminders,

@@ -122,7 +122,36 @@ Reminders live in SQLite and are fired by the main process, never the renderer.
 
 Calendar events are derived in the renderer from tasks and their reminders (`calendar/events.ts`);
 nothing about them is stored. Dates are local day keys, so a deadline never changes day. The view,
-date and visible layers are held in memory only.
+date and visible layers are held in memory only. Milestone deadlines are added the same way, from the
+projects snapshot, as a third layer.
+
+## Goals, projects and milestones
+
+- **Tables** (migration 4). `goals`, `projects` (optional `goal_id`), `milestones`,
+  `milestone_checklists`, `milestone_dependencies`, `project_links` and `project_templates`, plus
+  `tasks.project_id` (`ON DELETE SET NULL`) and `activity_logs.project_id`. Archive is an
+  `archived_at` timestamp. A milestone is done when `completed_at` is set.
+- **Progress** (`shared/progress.ts`, pure). Project progress is done ÷ total milestones, or done
+  weight ÷ total weight when the project is weighted; rounded to one decimal; no milestones is 0.
+  Goal progress is the mean of its non-archived projects. The main process and the interface use the
+  same functions, so the numbers agree.
+- **Dependencies.** Same-project only. Cycles and self-dependencies are always refused. Completing a
+  milestone with open prerequisites, reopening one that a finished milestone relied on, or making a
+  finished milestone wait for an open one raises a `CONFLICT` error unless the call carries
+  `override: true`. Overrides are logged as `dependency_overridden`. The interface asks first, but
+  the service is what enforces the rule.
+- **Service shape.** `ProjectService` validates with the Zod schemas in `shared/projects.ts`, runs
+  each change in one transaction, and returns the whole updated project. The renderer store reloads
+  the snapshot after every change rather than patching it.
+- **Links.** `links:open` takes a link id only. The main process loads the link, validates it again
+  and either opens an `http(s)` address with `shell.openExternal` or reveals a file with
+  `shell.showItemInFolder`. Files are never launched. Both actions sit behind the `LinkActions`
+  interface so tests cannot open anything.
+- **Templates.** The four built-in templates are code (`shared/templates.ts`, ids `builtin-*`).
+  Saved templates keep their milestones as JSON in `project_templates.structure`, validated on write
+  and read. Deadlines are day offsets from the chosen start date; dependencies are positions in the
+  list. The trade-off is that templates cannot be queried by milestone, which nothing needs.
+- **Tasks.** `projectId` on a task is optional. The service checks the project exists.
 
 ## Design system
 

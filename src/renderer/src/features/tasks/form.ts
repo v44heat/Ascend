@@ -20,6 +20,7 @@ export const taskFormSchema = z
       .max(LIMITS.title, `Keep the title under ${LIMITS.title} characters.`),
     description: z.string().max(LIMITS.description, 'The description is too long.'),
     categoryId: z.string(),
+    projectId: z.string(),
     priority: z.enum(PRIORITIES),
     status: z.enum(STATUSES),
     startDate: z.string(),
@@ -64,6 +65,7 @@ export interface NewTaskDefaults {
   /** Reminder offsets added to a new task. */
   reminders: number[];
   dueDate?: string | undefined;
+  projectId?: string | undefined;
 }
 
 export function toFormValues(task: Task | null, defaults: NewTaskDefaults): TaskFormValues {
@@ -72,6 +74,7 @@ export function toFormValues(task: Task | null, defaults: NewTaskDefaults): Task
     title: task?.title ?? '',
     description: task?.description ?? '',
     categoryId: task?.categoryId ?? '',
+    projectId: task ? (task.projectId ?? '') : (defaults.projectId ?? ''),
     priority: task?.priority ?? defaults.priority,
     status: task?.status ?? 'pending',
     startDate: task?.startDate ?? '',
@@ -94,6 +97,7 @@ export function toTaskInput(values: TaskFormValues): TaskInput {
     title: values.title.trim(),
     description: values.description,
     categoryId: values.categoryId || null,
+    projectId: values.projectId || null,
     priority: values.priority,
     status: values.status,
     startDate: values.startDate || null,

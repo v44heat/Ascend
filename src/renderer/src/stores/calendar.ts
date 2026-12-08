@@ -2,23 +2,25 @@ import { create } from 'zustand';
 import { toDateKey } from '../../../shared/dates';
 import { shiftAnchor, type CalendarView } from '../features/calendar/events';
 
+export type CalendarLayer = 'deadline' | 'reminder' | 'milestone';
+
 interface CalendarState {
   view: CalendarView;
   /** Any day inside the period being shown. */
   anchor: string;
-  layers: { deadline: boolean; reminder: boolean };
+  layers: Record<CalendarLayer, boolean>;
   setView: (view: CalendarView) => void;
   show: (day: string, view?: CalendarView) => void;
   shift: (direction: 1 | -1) => void;
   today: () => void;
-  toggleLayer: (layer: 'deadline' | 'reminder') => void;
+  toggleLayer: (layer: CalendarLayer) => void;
 }
 
 /** Which part of the calendar is on screen. The events themselves come from the tasks. */
 export const useCalendar = create<CalendarState>((set) => ({
   view: 'month',
   anchor: toDateKey(new Date()),
-  layers: { deadline: true, reminder: true },
+  layers: { deadline: true, reminder: true, milestone: true },
   setView: (view) => set({ view }),
   show: (day, view) => set((state) => ({ anchor: day, view: view ?? state.view })),
   shift: (direction) =>

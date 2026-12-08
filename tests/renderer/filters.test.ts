@@ -23,6 +23,7 @@ function task(overrides: Partial<Task> = {}): Task {
     title: `Task ${serial}`,
     description: '',
     categoryId: null,
+    projectId: null,
     priority: 'medium',
     status: 'pending',
     startDate: null,

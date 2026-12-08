@@ -1,7 +1,8 @@
-import { CalendarDays, Repeat } from 'lucide-react';
+import { CalendarDays, Repeat, Target } from 'lucide-react';
 import type { Category, Task } from '../../../../shared/tasks';
 import { Badge } from '../../components/ui/Badge';
 import { cn } from '../../lib/cn';
+import { useProjects } from '../../stores/projects';
 import { dueLabel } from './filters';
 import { COLOR_VALUES, PRIORITY_LABELS, PRIORITY_TONES, describeRecurrence } from './labels';
 
@@ -27,6 +28,9 @@ export function TaskMeta({
   now: Date;
 }) {
   const due = dueLabel(task, now);
+  const project = useProjects((state) =>
+    task.projectId ? state.projects.find((item) => item.id === task.projectId) : undefined,
+  );
   return (
     <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
       <Badge tone={PRIORITY_TONES[task.priority]}>{PRIORITY_LABELS[task.priority]}</Badge>
@@ -41,6 +45,15 @@ export function TaskMeta({
         <span className="inline-flex items-center gap-1.5">
           <CategoryDot category={category} />
           {category.name}
+        </span>
+      )}
+      {project && (
+        <span
+          className="inline-flex max-w-48 items-center gap-1"
+          title={`Project: ${project.title}`}
+        >
+          <Target size={12} aria-hidden className="shrink-0" />
+          <span className="truncate">{project.title}</span>
         </span>
       )}
       {task.recurrence && (

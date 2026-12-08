@@ -11,16 +11,44 @@ import {
   taskStatusChangeSchema,
   taskUpdateSchema,
 } from '../../shared/tasks';
+import {
+  archiveSchema,
+  checklistToggleSchema,
+  linkTargetProblem,
+  goalInputSchema,
+  goalUpdateSchema,
+  milestoneCreateSchema,
+  milestoneDoneSchema,
+  milestoneReorderSchema,
+  milestoneUpdateSchema,
+  projectInputSchema,
+  projectUpdateSchema,
+  saveTemplateSchema,
+  templateIdSchema,
+  useTemplateSchema,
+  type OpenLinkResult,
+} from '../../shared/projects';
 import { snoozeSchema } from '../../shared/reminders';
 import type { CategoryService } from '../services/category-service';
+import type { ProjectService } from '../services/project-service';
 import type { ReminderService } from '../services/reminder-service';
 import type { SettingsService } from '../services/settings-service';
 import type { TaskService } from '../services/task-service';
 import { isTrustedUrl } from '../trusted-origin';
+import { AppError } from '../errors';
 import { createHandler } from './create-handler';
+
+/** What the main process may do with a saved link. Injected so tests never open anything. */
+export interface LinkActions {
+  openWeb: (url: string) => Promise<void>;
+  showFile: (path: string) => void;
+  chooseFile: () => Promise<string | null>;
+}
 
 interface Dependencies {
   settings: SettingsService;
+  projects: ProjectService;
+  links: LinkActions;
   tasks: TaskService;
   categories: CategoryService;
   reminders: ReminderService;
@@ -34,6 +62,8 @@ interface Dependencies {
 export function registerIpcHandlers(dependencies: Dependencies) {
   const {
     settings,
+    projects,
+    links,
     tasks,
     categories,
     reminders,
@@ -139,4 +169,59 @@ export function registerIpcHandlers(dependencies: Dependencies) {
     noInput,
     affecting(() => reminders.dismissAll()),
   );
+
+  handle(IPC.projectsSnapshot, noInput, () => projects.snapshot());
+  handle(IPC.goalsCreate, goalInputSchema, (input) => projects.createGoal(input));
+  handle(IPC.goalsUpdate, goalUpdateSchema, ({ id, input }) => projects.updateGoal(id, input));
+  handle(IPC.goalsSetArchived, archiveSchema, ({ id, archived }) =>
+    projects.setGoalArchived(id, archived),
+  );
+  handle(IPC.goalsDelete, idSchema, (id) => projects.deleteGoal(id));
+
+  handle(IPC.projectsCreate, projectInputSchema, (input) => projects.createProject(input));
+  handle(IPC.projectsUpdate, projectUpdateSchema, ({ id, input }) =>
+    projects.updateProject(id, input),
+  );
+  handle(IPC.projectsSetArchived, archiveSchema, ({ id, archived }) =>
+    projects.setProjectArchived(id, archived),
+  );
+  handle(IPC.projectsDelete, idSchema, (id) => projects.deleteProject(id));
+  handle(IPC.projectsHistory, idSchema, (id) => projects.history(id));
+
+  handle(IPC.milestonesCreate, milestoneCreateSchema, ({ projectId, input }) =>
+    projects.createMilestone(projectId, input),
+  );
+  handle(IPC.milestonesUpdate, milestoneUpdateSchema, ({ id, input, override }) =>
+    projects.updateMilestone(id, input, override),
+  );
+  handle(IPC.milestonesSetDone, milestoneDoneSchema, ({ id, done, override }) =>
+    projects.setMilestoneDone(id, done, override),
+  );
+  handle(IPC.milestonesDelete, idSchema, (id) => projects.deleteMilestone(id));
+  handle(IPC.milestonesReorder, milestoneReorderSchema, ({ projectId, ids }) =>
+    projects.reorderMilestones(projectId, ids),
+  );
+  handle(IPC.checklistToggle, checklistToggleSchema, ({ itemId, done }) =>
+    projects.toggleChecklistItem(itemId, done),
+  );
+
+  handle(IPC.templatesSave, saveTemplateSchema, ({ projectId, name, description }) =>
+    projects.saveAsTemplate(projectId, name, description),
+  );
+  handle(IPC.templatesDelete, templateIdSchema, (id) => projects.deleteTemplate(id));
+  handle(IPC.templatesUse, useTemplateSchema, (request) => projects.createFromTemplate(request));
+
+  // The renderer names a saved link by id. What is opened is read from the database, and only web
+  // addresses and file locations that were validated when they were saved can be used.
+  handle(IPC.linksOpen, idSchema, async (id): Promise<OpenLinkResult> => {
+    const link = projects.findLink(id);
+    if (!link) throw new AppError('NOT_FOUND', 'That link no longer exists.');
+    if (linkTargetProblem(link.kind, link.target)) {
+      throw new AppError('CONFLICT', 'That link is not valid. Edit it and try again.');
+    }
+    if (link.kind === 'web') await links.openWeb(link.target);
+    else links.showFile(link.target);
+    return { opened: true };
+  });
+  handle(IPC.linksChooseFile, noInput, () => links.chooseFile());
 }

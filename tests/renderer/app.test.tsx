@@ -8,15 +8,33 @@ import { openDatabase, type Db } from '../../src/main/db/database';
 import { createHandler } from '../../src/main/ipc/create-handler';
 import { CategoryRepository } from '../../src/main/repositories/category-repository';
 import { CategoryService } from '../../src/main/services/category-service';
+import { ProjectService } from '../../src/main/services/project-service';
 import { ReminderService } from '../../src/main/services/reminder-service';
 import { TaskService } from '../../src/main/services/task-service';
 import { App } from '../../src/renderer/src/App';
 import { useNavigation } from '../../src/renderer/src/stores/navigation';
+import { useProjects } from '../../src/renderer/src/stores/projects';
+import { useProjectView } from '../../src/renderer/src/stores/projectView';
 import { useSettings } from '../../src/renderer/src/stores/settings';
 import { useTasks } from '../../src/renderer/src/stores/tasks';
 import { useTaskView } from '../../src/renderer/src/stores/taskView';
 import { useToasts } from '../../src/renderer/src/stores/toasts';
 import type { AscendApi } from '../../src/shared/ipc';
+import {
+  archiveSchema,
+  checklistToggleSchema,
+  goalInputSchema,
+  goalUpdateSchema,
+  milestoneCreateSchema,
+  milestoneDoneSchema,
+  milestoneReorderSchema,
+  milestoneUpdateSchema,
+  projectInputSchema,
+  projectUpdateSchema,
+  saveTemplateSchema,
+  templateIdSchema,
+  useTemplateSchema,
+} from '../../src/shared/projects';
 import { snoozeSchema } from '../../src/shared/reminders';
 import { DEFAULT_SETTINGS, type Settings } from '../../src/shared/settings';
 import {
@@ -33,12 +51,15 @@ import { taskInput } from '../support';
 let db: Db;
 let service: TaskService;
 let reminderService: ReminderService;
+let projectService: ProjectService;
+const openedLinks: string[] = [];
 
 /** The task side of the bridge runs the real validation, services and an in-memory database. */
 function createTaskBridge() {
   db = openDatabase(':memory:');
   service = new TaskService(db);
   reminderService = new ReminderService(db);
+  projectService = new ProjectService(db);
   const categories = new CategoryService(new CategoryRepository(db));
   const call = <S extends z.ZodType, R>(schema: S, run: (input: z.output<S>) => R) => {
     const handler = createHandler({ schema, isTrustedSender: () => true, run });
@@ -61,7 +82,74 @@ function createTaskBridge() {
   const snooze = call(snoozeSchema, ({ id, minutes }) => reminderService.snooze(id, minutes));
   const dismiss = call(idSchema, (id) => reminderService.dismiss(id));
   const dismissAll = call(none, () => reminderService.dismissAll());
+  const p = projectService;
+  const projectsSnapshot = call(none, () => p.snapshot());
+  const goalCreate = call(goalInputSchema, (input) => p.createGoal(input));
+  const goalUpdate = call(goalUpdateSchema, ({ id, input }) => p.updateGoal(id, input));
+  const goalArchive = call(archiveSchema, ({ id, archived }) => p.setGoalArchived(id, archived));
+  const goalDelete = call(idSchema, (id) => p.deleteGoal(id));
+  const projectCreate = call(projectInputSchema, (input) => p.createProject(input));
+  const projectUpdate = call(projectUpdateSchema, ({ id, input }) => p.updateProject(id, input));
+  const projectArchive = call(archiveSchema, ({ id, archived }) =>
+    p.setProjectArchived(id, archived),
+  );
+  const projectDelete = call(idSchema, (id) => p.deleteProject(id));
+  const projectHistory = call(idSchema, (id) => p.history(id));
+  const msCreate = call(milestoneCreateSchema, ({ projectId, input }) =>
+    p.createMilestone(projectId, input),
+  );
+  const msUpdate = call(milestoneUpdateSchema, ({ id, input, override }) =>
+    p.updateMilestone(id, input, override),
+  );
+  const msDone = call(milestoneDoneSchema, ({ id, done, override }) =>
+    p.setMilestoneDone(id, done, override),
+  );
+  const msDelete = call(idSchema, (id) => p.deleteMilestone(id));
+  const msReorder = call(milestoneReorderSchema, ({ projectId, ids }) =>
+    p.reorderMilestones(projectId, ids),
+  );
+  const checklist = call(checklistToggleSchema, ({ itemId, done }) =>
+    p.toggleChecklistItem(itemId, done),
+  );
+  const tplSave = call(saveTemplateSchema, ({ projectId, name, description }) =>
+    p.saveAsTemplate(projectId, name, description),
+  );
+  const tplDelete = call(templateIdSchema, (id) => p.deleteTemplate(id));
+  const tplUse = call(useTemplateSchema, (request) => p.createFromTemplate(request));
+  const linkOpen = call(idSchema, (id) => {
+    openedLinks.push(p.findLink(id)?.target ?? '');
+    return { opened: true };
+  });
+  const chooseFile = call(none, () => null);
   return {
+    projects: {
+      snapshot: () => projectsSnapshot(),
+      create: (input) => projectCreate(input),
+      update: (id, input) => projectUpdate({ id, input }),
+      setArchived: (id, archived) => projectArchive({ id, archived }),
+      delete: (id) => projectDelete(id),
+      history: (id) => projectHistory(id),
+    },
+    goals: {
+      create: (input) => goalCreate(input),
+      update: (id, input) => goalUpdate({ id, input }),
+      setArchived: (id, archived) => goalArchive({ id, archived }),
+      delete: (id) => goalDelete(id),
+    },
+    milestones: {
+      create: (projectId, input) => msCreate({ projectId, input }),
+      update: (id, input, override) => msUpdate({ id, input, override }),
+      setDone: (id, done, override) => msDone({ id, done, override }),
+      delete: (id) => msDelete(id),
+      reorder: (projectId, ids) => msReorder({ projectId, ids }),
+      toggleChecklistItem: (itemId, done) => checklist({ itemId, done }),
+    },
+    templates: {
+      saveProject: (projectId, name, description) => tplSave({ projectId, name, description }),
+      delete: (id) => tplDelete(id),
+      createProject: (request) => tplUse(request),
+    },
+    links: { open: (id) => linkOpen(id), chooseFile: () => chooseFile() },
     reminders: {
       snapshot: () => snapshot(),
       snooze: (id, minutes) => snooze({ id, minutes }),
@@ -85,7 +173,18 @@ function createTaskBridge() {
       delete: (id) => removeCategory(id),
     },
     activity: { summary: () => summary() },
-  } satisfies Pick<AscendApi, 'tasks' | 'categories' | 'activity' | 'reminders'>;
+  } satisfies Pick<
+    AscendApi,
+    | 'tasks'
+    | 'categories'
+    | 'activity'
+    | 'reminders'
+    | 'projects'
+    | 'goals'
+    | 'milestones'
+    | 'templates'
+    | 'links'
+  >;
 }
 
 /** A stand-in for the preload bridge that behaves like the main process. */
@@ -136,6 +235,9 @@ beforeEach(() => {
   useNavigation.setState({ page: 'overview' });
   useToasts.setState({ toasts: [] });
   useTasks.setState({ status: 'loading', tasks: [], categories: [], error: null });
+  openedLinks.length = 0;
+  useProjects.setState({ status: 'loading', goals: [], projects: [], templates: [], error: null });
+  useProjectView.setState({ projectId: null, milestoneId: null, showArchived: false });
   useTaskView.getState().clearFilters();
   useTaskView.setState((state) => ({ editor: null, filters: { ...state.filters, view: 'open' } }));
 });
@@ -485,6 +587,204 @@ describe('tasks', () => {
         ).toEqual([0, 60, 1440]);
         expect(specs.filter((spec) => spec.kind === 'custom')).toHaveLength(1);
       });
+    });
+  });
+  describe('goals and projects', () => {
+    const today = () => {
+      const now = new Date();
+      const pad = (value: number) => String(value).padStart(2, '0');
+      return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    };
+    const baseProject = {
+      title: 'Dissertation',
+      description: '',
+      goalId: null,
+      priority: 'medium' as const,
+      startDate: null,
+      dueDate: null,
+      weighted: false,
+      notes: '',
+      links: [],
+    };
+    const baseMilestone = {
+      title: 'Draft',
+      description: '',
+      instructions: '',
+      priority: 'medium' as const,
+      dueDate: null,
+      weight: 1,
+      notes: '',
+      checklist: [],
+      dependsOn: [],
+      links: [],
+    };
+    /** A project with Research, then Write (waits for Research). */
+    const seed = (due: string | null = null) => {
+      const created = projectService.createProject(baseProject);
+      const first = projectService.createMilestone(created.id, {
+        ...baseMilestone,
+        title: 'Research',
+        dueDate: due,
+        checklist: [
+          { title: 'Collect sources', done: false },
+          { title: 'Read them', done: false },
+        ],
+      }).milestones[0]!;
+      projectService.createMilestone(created.id, {
+        ...baseMilestone,
+        title: 'Write',
+        dependsOn: [first.id],
+      });
+      return created.id;
+    };
+    const open = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+      await user.keyboard('{Control>}4{/Control}');
+      await user.click(
+        await screen.findByRole('button', { name: new RegExp(`^Open project ${name}`) }),
+      );
+    };
+
+    it('creates a goal, then a project under it', async () => {
+      const user = await start();
+      await user.keyboard('{Control>}4{/Control}');
+      expect(title()).toHaveTextContent('Goals & Projects');
+      await user.click((await screen.findAllByRole('button', { name: 'New goal' }))[0]!);
+      await user.type(screen.getByLabelText('Title'), 'Graduate');
+      await user.click(screen.getByRole('button', { name: 'Add goal' }));
+      const goal = await screen.findByRole('region', { name: 'Goal: Graduate' });
+      await user.click(within(goal).getByRole('button', { name: 'Project' }));
+      await user.type(screen.getByLabelText('Title'), 'Thesis');
+      await user.click(screen.getByRole('button', { name: 'Add project' }));
+      expect(await screen.findByRole('heading', { name: 'Thesis' })).toBeInTheDocument();
+      expect(projectService.snapshot().projects[0]?.goalId).toBe(
+        projectService.snapshot().goals[0]?.id,
+      );
+    });
+
+    it('shows progress and updates it as milestones are completed', async () => {
+      seed();
+      const user = await start();
+      await open(user, 'Dissertation');
+      const ring = screen.getByRole('progressbar', { name: 'Project progress' });
+      expect(ring).toHaveAttribute('aria-valuenow', '0');
+      await user.click(screen.getByRole('button', { name: 'Mark complete' }));
+      await vi.waitFor(() =>
+        expect(screen.getByRole('progressbar', { name: 'Project progress' })).toHaveAttribute(
+          'aria-valuenow',
+          '50',
+        ),
+      );
+    });
+
+    it('asks before completing a milestone whose prerequisite is open', async () => {
+      seed();
+      const user = await start();
+      await open(user, 'Dissertation');
+      await user.click(screen.getByRole('button', { name: /^Write/ }));
+      const complete = screen.getAllByRole('button', { name: 'Mark complete' });
+      await user.click(complete[complete.length - 1]!);
+      const dialog = await screen.findByRole('dialog', { name: 'Complete anyway?' });
+      expect(dialog).toHaveTextContent('waiting for “Research”');
+      // Cancelling changes nothing.
+      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      expect(projectService.snapshot().projects[0]!.milestones[1]!.completedAt).toBeNull();
+      await user.click(screen.getAllByRole('button', { name: 'Mark complete' }).at(-1)!);
+      await user.click(
+        within(await screen.findByRole('dialog', { name: 'Complete anyway?' })).getByRole(
+          'button',
+          {
+            name: 'Complete anyway',
+          },
+        ),
+      );
+      await vi.waitFor(() =>
+        expect(projectService.snapshot().projects[0]!.milestones[1]!.completedAt).not.toBeNull(),
+      );
+    });
+
+    it('checks off checklist items and offers to complete the milestone', async () => {
+      seed();
+      const user = await start();
+      await open(user, 'Dissertation');
+      await user.click(screen.getByRole('checkbox', { name: 'Collect sources' }));
+      await user.click(screen.getByRole('checkbox', { name: 'Read them' }));
+      await vi.waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Mark milestone complete' })).toBeInTheDocument(),
+      );
+    });
+
+    it('adds a milestone from the editor', async () => {
+      const id = projectService.createProject(baseProject).id;
+      const user = await start();
+      await open(user, 'Dissertation');
+      await user.click(screen.getByRole('button', { name: 'Add milestone' }));
+      const dialog = await screen.findByRole('dialog', { name: 'New milestone' });
+      await user.type(within(dialog).getByLabelText('Title'), 'Outline');
+      await user.type(within(dialog).getByLabelText('New checklist item'), 'List chapters{Enter}');
+      await user.click(within(dialog).getByRole('button', { name: 'Add milestone' }));
+      await vi.waitFor(() => {
+        const milestone = projectService.snapshot().projects.find((item) => item.id === id)!
+          .milestones[0];
+        expect(milestone?.title).toBe('Outline');
+        expect(milestone?.checklist.map((item) => item.title)).toEqual(['List chapters']);
+      });
+    });
+
+    it('shows milestone deadlines on the calendar and opens the project', async () => {
+      seed(today());
+      const user = await start();
+      await user.keyboard('{Control>}3{/Control}');
+      await user.click(await screen.findByRole('button', { name: /^Research\. Milestone/ }));
+      expect(title()).toHaveTextContent('Goals & Projects');
+      expect(await screen.findByRole('heading', { name: 'Dissertation' })).toBeInTheDocument();
+    });
+
+    it('links a task to a project and shows it on the project page', async () => {
+      seed();
+      const user = await start();
+      await user.keyboard('{Control>}n{/Control}');
+      await user.type(within(editor()).getByLabelText('Title'), 'Email supervisor');
+      await user.selectOptions(within(editor()).getByLabelText('Project'), 'Dissertation');
+      await user.click(within(editor()).getByRole('button', { name: 'Add task' }));
+      await vi.waitFor(() =>
+        expect(service.list()[0]?.projectId).toBe(projectService.snapshot().projects[0]!.id),
+      );
+      await open(user, 'Dissertation');
+      expect(await screen.findByRole('button', { name: /Email supervisor/ })).toBeInTheDocument();
+    });
+
+    it('creates a project from a built-in template', async () => {
+      const user = await start();
+      await user.keyboard('{Control>}4{/Control}');
+      await user.click(await screen.findByRole('button', { name: 'From template' }));
+      const dialog = await screen.findByRole('dialog', { name: 'New project from a template' });
+      await user.click(within(dialog).getByRole('button', { name: /Research paper/ }));
+      await user.type(within(dialog).getByLabelText('Project title'), 'My paper');
+      await user.click(within(dialog).getByRole('button', { name: 'Create project' }));
+      expect(await screen.findByRole('heading', { name: 'My paper' })).toBeInTheDocument();
+      expect(projectService.snapshot().projects[0]!.milestones.length).toBeGreaterThan(3);
+    });
+
+    it('lists active projects and their progress on the overview', async () => {
+      seed();
+      await start();
+      const panel = await screen.findByRole('region', { name: 'Goals and projects' });
+      expect(await within(panel).findByText('Dissertation')).toBeInTheDocument();
+      expect(
+        within(panel).getByRole('progressbar', { name: 'Overall project progress' }),
+      ).toBeInTheDocument();
+    });
+
+    it('opens a saved link through the main process by id only', async () => {
+      const created = projectService.createProject({
+        ...baseProject,
+        links: [{ kind: 'web', label: 'Rubric', target: 'https://example.com/rubric' }],
+      });
+      const user = await start();
+      await open(user, 'Dissertation');
+      await user.click(screen.getByRole('button', { name: 'Open: Rubric' }));
+      await vi.waitFor(() => expect(openedLinks).toEqual(['https://example.com/rubric']));
+      expect(created.links).toHaveLength(1);
     });
   });
 });
