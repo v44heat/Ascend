@@ -1,5 +1,7 @@
 import { BellRing, Flag, Milestone, Repeat, type LucideIcon } from 'lucide-react';
 import { cn } from '../../lib/cn';
+import { useNavigation } from '../../stores/navigation';
+import { useProjectView } from '../../stores/projectView';
 import { useTaskView } from '../../stores/taskView';
 import type { CalendarEvent, EventKind } from './events';
 
@@ -33,7 +35,7 @@ export const KIND_STYLES: Record<
   },
 };
 
-/** One event on the calendar. Selecting it opens the task behind it. */
+/** One event on the calendar. Selecting it opens the task or project behind it. */
 export function EventChip({
   event,
   showTime = true,
@@ -42,9 +44,11 @@ export function EventChip({
   showTime?: boolean;
 }) {
   const openEditor = useTaskView((state) => state.openEditor);
+  const openProject = useProjectView((state) => state.open);
+  const navigate = useNavigation((state) => state.navigate);
   const style = KIND_STYLES[event.kind];
   const Icon = style.icon;
-  const overdue = event.kind === 'deadline' && event.overdue;
+  const overdue = event.overdue && (event.kind === 'deadline' || event.kind === 'milestone');
   const detail = [style.label, event.time, event.done ? 'completed' : overdue ? 'overdue' : null]
     .filter(Boolean)
     .join(', ');
@@ -52,7 +56,13 @@ export function EventChip({
   return (
     <button
       type="button"
-      onClick={() => openEditor(event.taskId)}
+      onClick={() => {
+        if (event.taskId) return openEditor(event.taskId);
+        if (event.projectId) {
+          openProject(event.projectId, event.milestoneId ?? undefined);
+          navigate('projects');
+        }
+      }}
       aria-label={`${event.title}. ${detail}`}
       title={`${event.title} · ${detail}`}
       className={cn(

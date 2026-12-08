@@ -4,6 +4,7 @@ import { DEFAULT_FILTERS, type TaskFilters } from '../features/tasks/filters';
 /** Values a new task starts with, for example the day it was added from on the calendar. */
 export interface EditorPreset {
   dueDate?: string;
+  projectId?: string;
 }
 
 interface TaskViewState {

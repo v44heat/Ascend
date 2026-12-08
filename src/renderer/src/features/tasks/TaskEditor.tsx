@@ -9,6 +9,7 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Dialog } from '../../components/ui/Dialog';
 import { Field, Input, Select, TextArea } from '../../components/ui/Field';
 import { IconButton } from '../../components/ui/IconButton';
+import { useProjects } from '../../stores/projects';
 import { useSettings } from '../../stores/settings';
 import { useTasks } from '../../stores/tasks';
 import { useTaskView, type EditorPreset } from '../../stores/taskView';
@@ -23,6 +24,7 @@ const UNITS = { daily: 'days', weekly: 'weeks', monthly: 'months' };
 function EditorForm({ task, preset }: { task: Task | null; preset: EditorPreset }) {
   const close = useTaskView((state) => state.closeEditor);
   const categories = useTasks((state) => state.categories);
+  const projects = useProjects((state) => state.projects);
   const { save, remove } = useTasks.getState();
   const defaultPriority = useSettings((state) => state.settings.defaultPriority);
   const defaultReminders = useSettings((state) => state.settings.defaultReminders);
@@ -41,6 +43,7 @@ function EditorForm({ task, preset }: { task: Task | null; preset: EditorPreset 
       priority: defaultPriority,
       reminders: defaultReminders,
       dueDate: preset.dueDate,
+      projectId: preset.projectId,
     }),
   });
   const subtasks = useFieldArray({ control, name: 'subtasks' });
@@ -156,6 +159,22 @@ function EditorForm({ task, preset }: { task: Task | null; preset: EditorPreset 
               </Field>
               <Button onClick={() => setManaging(true)}>Manage categories</Button>
             </div>
+
+            <Field label="Project">
+              {(props) => (
+                // Remounted when the options change so the stored choice stays selected.
+                <Select key={projects.length} {...props} {...register('projectId')}>
+                  <option value="">No project</option>
+                  {projects
+                    .filter((project) => !project.archived || project.id === task?.projectId)
+                    .map((project) => (
+                      <option key={project.id} value={project.id}>
+                        {project.title}
+                      </option>
+                    ))}
+                </Select>
+              )}
+            </Field>
 
             <div className="grid grid-cols-3 gap-3">
               <Field label="Start date" error={errors.startDate?.message}>

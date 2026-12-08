@@ -13,6 +13,7 @@ interface TaskRow {
   title: string;
   description: string;
   category_id: string | null;
+  project_id: string | null;
   priority: Priority;
   status: TaskStatus;
   start_date: string | null;
@@ -40,6 +41,7 @@ const toRecord = (row: TaskRow): TaskRecord => ({
   title: row.title,
   description: row.description,
   categoryId: row.category_id,
+  projectId: row.project_id,
   priority: row.priority,
   status: row.status,
   startDate: row.start_date,
@@ -62,6 +64,7 @@ const toRow = (task: TaskRecord): TaskRow => ({
   title: task.title,
   description: task.description,
   category_id: task.categoryId,
+  project_id: task.projectId,
   priority: task.priority,
   status: task.status,
   start_date: task.startDate,
@@ -82,6 +85,7 @@ const COLUMN_NAMES: (keyof TaskRow)[] = [
   'title',
   'description',
   'category_id',
+  'project_id',
   'priority',
   'status',
   'start_date',

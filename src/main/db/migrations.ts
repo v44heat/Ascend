@@ -116,4 +116,103 @@ export const MIGRATIONS: readonly string[] = [
   );
   CREATE INDEX idx_notification_time ON notification_logs(occurred_at);
   `,
+  // Phase 4: goals, projects, milestones, checklists, dependencies, links and templates.
+  `
+  CREATE TABLE goals (
+    id          TEXT PRIMARY KEY,
+    title       TEXT NOT NULL CHECK (length(title) > 0),
+    description TEXT NOT NULL DEFAULT '',
+    color       TEXT NOT NULL,
+    target_date TEXT,
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL,
+    archived_at TEXT
+  );
+
+  -- A project may belong to a goal or stand alone. Deleting a goal leaves its projects standing.
+  CREATE TABLE projects (
+    id          TEXT PRIMARY KEY,
+    goal_id     TEXT REFERENCES goals(id) ON DELETE SET NULL,
+    title       TEXT NOT NULL CHECK (length(title) > 0),
+    description TEXT NOT NULL DEFAULT '',
+    priority    TEXT NOT NULL CHECK (priority IN ('low','medium','high','critical')),
+    start_date  TEXT,
+    due_date    TEXT,
+    weighted    INTEGER NOT NULL DEFAULT 0 CHECK (weighted IN (0, 1)),
+    notes       TEXT NOT NULL DEFAULT '',
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL,
+    archived_at TEXT,
+    CHECK (start_date IS NULL OR due_date IS NULL OR start_date <= due_date)
+  );
+  CREATE INDEX idx_projects_goal ON projects(goal_id);
+
+  -- Whether a milestone is done is stored as completed_at, so the two cannot disagree.
+  CREATE TABLE milestones (
+    id           TEXT PRIMARY KEY,
+    project_id   TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    title        TEXT NOT NULL CHECK (length(title) > 0),
+    description  TEXT NOT NULL DEFAULT '',
+    instructions TEXT NOT NULL DEFAULT '',
+    priority     TEXT NOT NULL CHECK (priority IN ('low','medium','high','critical')),
+    due_date     TEXT,
+    weight       INTEGER NOT NULL DEFAULT 1 CHECK (weight BETWEEN 1 AND 10),
+    position     INTEGER NOT NULL,
+    notes        TEXT NOT NULL DEFAULT '',
+    completed_at TEXT,
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL
+  );
+  CREATE INDEX idx_milestones_project ON milestones(project_id, position);
+  CREATE INDEX idx_milestones_due ON milestones(due_date) WHERE completed_at IS NULL;
+
+  CREATE TABLE milestone_checklists (
+    id           TEXT PRIMARY KEY,
+    milestone_id TEXT NOT NULL REFERENCES milestones(id) ON DELETE CASCADE,
+    title        TEXT NOT NULL CHECK (length(title) > 0),
+    is_done      INTEGER NOT NULL DEFAULT 0 CHECK (is_done IN (0, 1)),
+    position     INTEGER NOT NULL,
+    created_at   TEXT NOT NULL,
+    completed_at TEXT
+  );
+  CREATE INDEX idx_checklists_milestone ON milestone_checklists(milestone_id, position);
+
+  CREATE TABLE milestone_dependencies (
+    milestone_id   TEXT NOT NULL REFERENCES milestones(id) ON DELETE CASCADE,
+    depends_on_id  TEXT NOT NULL REFERENCES milestones(id) ON DELETE CASCADE,
+    PRIMARY KEY (milestone_id, depends_on_id),
+    CHECK (milestone_id <> depends_on_id)
+  );
+  CREATE INDEX idx_dependencies_target ON milestone_dependencies(depends_on_id);
+
+  -- Web addresses and file references, on a project (milestone_id is NULL) or on a milestone.
+  CREATE TABLE project_links (
+    id           TEXT PRIMARY KEY,
+    project_id   TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    milestone_id TEXT REFERENCES milestones(id) ON DELETE CASCADE,
+    kind         TEXT NOT NULL CHECK (kind IN ('web','file')),
+    label        TEXT NOT NULL DEFAULT '',
+    target       TEXT NOT NULL CHECK (length(target) > 0),
+    position     INTEGER NOT NULL
+  );
+  CREATE INDEX idx_links_project ON project_links(project_id, milestone_id, position);
+
+  -- A template is read and written as a whole and never searched inside, so its milestones are
+  -- kept as validated JSON rather than as more tables.
+  CREATE TABLE project_templates (
+    id         TEXT PRIMARY KEY,
+    name       TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    structure  TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  ALTER TABLE tasks ADD COLUMN project_id TEXT REFERENCES projects(id) ON DELETE SET NULL;
+  CREATE INDEX idx_tasks_project ON tasks(project_id);
+
+  -- Project and milestone events carry their project, so a project's history survives a milestone
+  -- being removed.
+  ALTER TABLE activity_logs ADD COLUMN project_id TEXT;
+  CREATE INDEX idx_activity_project ON activity_logs(project_id);
+  `,
 ];

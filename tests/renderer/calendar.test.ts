@@ -8,6 +8,7 @@ import {
   weekOf,
 } from '../../src/renderer/src/features/calendar/events';
 import type { Reminder } from '../../src/shared/reminders';
+import type { Milestone, Project } from '../../src/shared/projects';
 import type { Task } from '../../src/shared/tasks';
 
 const now = new Date(2026, 11, 6, 12, 0);
@@ -28,6 +29,7 @@ function task(id: string, overrides: Partial<Task> = {}): Task {
     title: `Task ${id}`,
     description: '',
     categoryId: null,
+    projectId: null,
     priority: 'medium',
     status: 'pending',
     startDate: null,
@@ -117,5 +119,33 @@ describe('calendar events', () => {
     ];
     const day = groupByDate(buildEvents(tasks, now)).get('2026-12-10');
     expect(day?.map((event) => event.id)).toEqual(['deadline:2', 'deadline:1', 'reminder:r']);
+  });
+  it('adds milestone deadlines, marks late ones, and skips archived projects and undated milestones', () => {
+    const milestone = (id: string, overrides: Partial<Milestone> = {}) =>
+      ({ id, title: `M${id}`, dueDate: null, completedAt: null, ...overrides }) as Milestone;
+    const project = (id: string, milestones: Milestone[], archived = false) =>
+      ({ id, archived, milestones }) as Project;
+    const events = buildEvents([], now, [
+      project('p1', [
+        milestone('a', { dueDate: '2026-12-10' }),
+        milestone('b', { dueDate: '2026-12-01' }),
+        milestone('c', { dueDate: '2026-12-01', completedAt: '2026-11-30T10:00:00Z' }),
+        milestone('d'),
+      ]),
+      project('p2', [milestone('e', { dueDate: '2026-12-10' })], true),
+    ]);
+    expect(events.map((event) => event.id).sort()).toEqual([
+      'milestone:a',
+      'milestone:b',
+      'milestone:c',
+    ]);
+    const byId = Object.fromEntries(events.map((event) => [event.id, event]));
+    expect(byId['milestone:a']).toMatchObject({
+      projectId: 'p1',
+      milestoneId: 'a',
+      overdue: false,
+    });
+    expect(byId['milestone:b']?.overdue).toBe(true);
+    expect(byId['milestone:c']).toMatchObject({ done: true, overdue: false });
   });
 });

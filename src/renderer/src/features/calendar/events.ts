@@ -6,10 +6,11 @@ import {
   toDateKey,
   toTimeKey,
 } from '../../../../shared/dates';
+import type { Project } from '../../../../shared/projects';
 import type { Task } from '../../../../shared/tasks';
 import { isOpen, isOverdue } from '../tasks/filters';
 
-/** Milestones arrive with projects (Phase 4) and habits with habit tracking (Phase 5). */
+/** Habits arrive with habit tracking (Phase 5). */
 export type EventKind = 'deadline' | 'reminder' | 'milestone' | 'habit';
 
 export interface CalendarEvent {
@@ -20,7 +21,11 @@ export interface CalendarEvent {
   /** Local HH:MM, or null for an all-day event. */
   time: string | null;
   title: string;
-  taskId: string;
+  /** The task behind the event. `null` for a milestone. */
+  taskId: string | null;
+  /** For a milestone: its project and itself. */
+  projectId: string | null;
+  milestoneId: string | null;
   done: boolean;
   overdue: boolean;
 }
@@ -31,7 +36,11 @@ const KIND_ORDER: Record<EventKind, number> = { deadline: 0, reminder: 1, milest
  * Everything that sits on a date: the deadlines of tasks, and the reminders still waiting to go
  * off or be dealt with. Cancelled tasks are left off.
  */
-export function buildEvents(tasks: Task[], now: Date): CalendarEvent[] {
+export function buildEvents(
+  tasks: Task[],
+  now: Date,
+  projects: readonly Project[] = [],
+): CalendarEvent[] {
   const events: CalendarEvent[] = [];
   for (const task of tasks) {
     if (task.status === 'cancelled') continue;
@@ -43,6 +52,8 @@ export function buildEvents(tasks: Task[], now: Date): CalendarEvent[] {
         time: task.dueTime,
         title: task.title,
         taskId: task.id,
+        projectId: null,
+        milestoneId: null,
         done: task.status === 'completed',
         overdue: isOverdue(task, now),
       });
@@ -58,8 +69,30 @@ export function buildEvents(tasks: Task[], now: Date): CalendarEvent[] {
         time: toTimeKey(moment),
         title: task.title,
         taskId: task.id,
+        projectId: null,
+        milestoneId: null,
         done: false,
         overdue: false,
+      });
+    }
+  }
+  const today = toDateKey(now);
+  for (const project of projects) {
+    if (project.archived) continue;
+    for (const milestone of project.milestones) {
+      if (!milestone.dueDate) continue;
+      const done = milestone.completedAt !== null;
+      events.push({
+        id: `milestone:${milestone.id}`,
+        kind: 'milestone',
+        date: milestone.dueDate,
+        time: null,
+        title: milestone.title,
+        taskId: null,
+        projectId: project.id,
+        milestoneId: milestone.id,
+        done,
+        overdue: !done && milestone.dueDate < today,
       });
     }
   }

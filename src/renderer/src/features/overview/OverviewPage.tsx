@@ -1,4 +1,4 @@
-import { ArrowRight, Repeat, Target } from 'lucide-react';
+import { ArrowRight, Repeat } from 'lucide-react';
 import { toDateKey } from '../../../../shared/dates';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
@@ -10,6 +10,7 @@ import { useTasks } from '../../stores/tasks';
 import { useTaskView } from '../../stores/taskView';
 import { isOpen } from '../tasks/filters';
 import { TaskGate } from '../tasks/TaskGate';
+import { ProjectPanel } from './ProjectPanel';
 import { DayHorizon } from './DayHorizon';
 import { ActivityPanel, DeadlinePanel, PriorityPanel, TaskStats, WeeklyPanel } from './TaskPanels';
 
@@ -51,15 +52,7 @@ export function OverviewPage() {
                 Check-ins and streaks arrive in Phase 5.
               </EmptyState>
             </Card>
-            <Card title="Active goals and projects">
-              <EmptyState
-                icon={Target}
-                title="No projects yet"
-                action={<OpenPage page="projects" />}
-              >
-                Goals and project progress arrive in Phase 4.
-              </EmptyState>
-            </Card>
+            <ProjectPanel now={now} />
           </div>
         </div>
       </TaskGate>

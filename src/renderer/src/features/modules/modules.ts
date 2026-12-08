@@ -2,7 +2,7 @@ import type { PageId } from '../../navigation';
 
 export type ModulePageId = Exclude<
   PageId,
-  'overview' | 'tasks' | 'calendar' | 'reminders' | 'settings' | 'about'
+  'overview' | 'tasks' | 'calendar' | 'projects' | 'reminders' | 'settings' | 'about'
 >;
 
 export interface ModulePlan {
@@ -11,21 +11,6 @@ export interface ModulePlan {
 }
 
 export const MODULE_PLANS: Record<ModulePageId, ModulePlan> = {
-  projects: {
-    phase: 4,
-    capabilities: [
-      {
-        title: 'Goal to checklist hierarchy',
-        detail: 'Goals, projects, milestones and checklist items.',
-      },
-      {
-        title: 'Milestone dependencies',
-        detail: 'Order is enforced unless you explicitly override it.',
-      },
-      { title: 'Automatic progress', detail: 'By milestone count or by the weight you assign.' },
-      { title: 'Templates', detail: 'Reuse the structure of a project that worked.' },
-    ],
-  },
   habits: {
     phase: 5,
     capabilities: [

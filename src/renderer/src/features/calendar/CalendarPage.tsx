@@ -5,7 +5,8 @@ import { IconButton } from '../../components/ui/IconButton';
 import { SegmentedControl } from '../../components/ui/SegmentedControl';
 import { cn } from '../../lib/cn';
 import { useNow } from '../../lib/useNow';
-import { useCalendar } from '../../stores/calendar';
+import { useCalendar, type CalendarLayer } from '../../stores/calendar';
+import { useProjects } from '../../stores/projects';
 import { useTasks } from '../../stores/tasks';
 import { TaskGate } from '../tasks/TaskGate';
 import { DayView } from './DayView';
@@ -25,7 +26,7 @@ function LayerToggle({
   active,
   onToggle,
 }: {
-  kind: 'deadline' | 'reminder';
+  kind: CalendarLayer;
   active: boolean;
   onToggle: () => void;
 }) {
@@ -53,17 +54,17 @@ function LayerToggle({
   );
 }
 
-function PendingLayer({ kind, phase }: { kind: 'milestone' | 'habit'; phase: number }) {
-  const style = KIND_STYLES[kind];
+function PendingLayer({ phase }: { phase: number }) {
+  const style = KIND_STYLES.habit;
   const Icon = style.icon;
   return (
     <span
-      title={`${style.label}s appear here in Phase ${phase}`}
+      title={`Habits appear here in Phase ${phase}`}
       className="inline-flex h-7 items-center gap-1.5 rounded-full border border-dashed border-line px-2.5 text-xs text-faint"
     >
       <span aria-hidden className={cn('size-2 rounded-full opacity-40', style.swatch)} />
       <Icon size={12} aria-hidden />
-      {style.label}s · Phase {phase}
+      Habits · Phase {phase}
     </span>
   );
 }
@@ -71,18 +72,21 @@ function PendingLayer({ kind, phase }: { kind: 'milestone' | 'habit'; phase: num
 function CalendarContent() {
   const now = useNow();
   const tasks = useTasks((state) => state.tasks);
+  const projects = useProjects((state) => state.projects);
   const { view, anchor, layers, setView, shift, today, toggleLayer } = useCalendar();
 
   const events = useMemo(
     () =>
       groupByDate(
-        buildEvents(tasks, now).filter((event) =>
-          event.kind === 'deadline' ? layers.deadline : layers.reminder,
+        buildEvents(tasks, now, projects).filter(
+          (event) => event.kind === 'habit' || layers[event.kind],
         ),
       ),
-    [tasks, now, layers],
+    [tasks, projects, now, layers],
   );
-  const hasDates = tasks.some((task) => task.dueDate);
+  const hasDates =
+    tasks.some((task) => task.dueDate) ||
+    projects.some((project) => project.milestones.some((milestone) => milestone.dueDate));
   const unit = { month: 'month', week: 'week', day: 'day' }[view];
 
   return (
@@ -118,8 +122,12 @@ function CalendarContent() {
           active={layers.reminder}
           onToggle={() => toggleLayer('reminder')}
         />
-        <PendingLayer kind="milestone" phase={4} />
-        <PendingLayer kind="habit" phase={5} />
+        <LayerToggle
+          kind="milestone"
+          active={layers.milestone}
+          onToggle={() => toggleLayer('milestone')}
+        />
+        <PendingLayer phase={5} />
       </div>
 
       {view === 'month' && <MonthView events={events} now={now} />}

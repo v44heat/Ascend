@@ -13,6 +13,7 @@ import type { Db } from '../db/database';
 import { AppError } from '../errors';
 import { ActivityRepository } from '../repositories/activity-repository';
 import { CategoryRepository } from '../repositories/category-repository';
+import { ProjectRepository } from '../repositories/project-repository';
 import { ReminderRepository } from '../repositories/reminder-repository';
 import { TaskRepository, toTask, type TaskRecord } from '../repositories/task-repository';
 import { nextDueDate } from './recurrence';
@@ -30,6 +31,7 @@ export class TaskService {
   private readonly categories: CategoryRepository;
   private readonly activity: ActivityRepository;
   private readonly reminders: ReminderRepository;
+  private readonly projects: ProjectRepository;
 
   constructor(
     private readonly db: Db,
@@ -39,6 +41,7 @@ export class TaskService {
     this.categories = new CategoryRepository(db);
     this.activity = new ActivityRepository(db);
     this.reminders = new ReminderRepository(db);
+    this.projects = new ProjectRepository(db);
   }
 
   list(): Task[] {
@@ -51,6 +54,7 @@ export class TaskService {
   create(input: TaskInput): Task {
     return this.transaction(() => {
       this.requireCategory(input.categoryId);
+      this.requireProject(input.projectId);
       const at = this.timestamp();
       const record: TaskRecord = {
         id: randomUUID(),
@@ -80,6 +84,7 @@ export class TaskService {
     return this.transaction(() => {
       const record = this.require(id);
       this.requireCategory(input.categoryId);
+      this.requireProject(input.projectId);
       const at = this.timestamp();
       const dueChanged = input.dueDate !== record.dueDate;
       Object.assign(record, this.fields(input), { updatedAt: at });
@@ -236,9 +241,28 @@ export class TaskService {
   }
 
   private fields(input: TaskInput) {
-    const { title, description, categoryId, priority, startDate, dueDate, dueTime, recurrence } =
-      input;
-    return { title, description, categoryId, priority, startDate, dueDate, dueTime, recurrence };
+    const {
+      title,
+      description,
+      categoryId,
+      projectId,
+      priority,
+      startDate,
+      dueDate,
+      dueTime,
+      recurrence,
+    } = input;
+    return {
+      title,
+      description,
+      categoryId,
+      projectId,
+      priority,
+      startDate,
+      dueDate,
+      dueTime,
+      recurrence,
+    };
   }
 
   private require(id: string): TaskRecord {
@@ -252,6 +276,12 @@ export class TaskService {
   private requireCategory(id: string | null) {
     if (id && !this.categories.find(id)) {
       throw new AppError('NOT_FOUND', 'That category no longer exists. Choose another.');
+    }
+  }
+
+  private requireProject(id: string | null) {
+    if (id && !this.projects.exists(id)) {
+      throw new AppError('NOT_FOUND', 'That project no longer exists. Choose another.');
     }
   }
 

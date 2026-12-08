@@ -51,6 +51,38 @@ const api: AscendApi = {
   activity: {
     summary: () => invoke(IPC.activitySummary),
   },
+  projects: {
+    snapshot: () => invoke(IPC.projectsSnapshot),
+    create: (input) => invoke(IPC.projectsCreate, input),
+    update: (id, input) => invoke(IPC.projectsUpdate, { id, input }),
+    setArchived: (id, archived) => invoke(IPC.projectsSetArchived, { id, archived }),
+    delete: (id) => invoke(IPC.projectsDelete, id),
+    history: (id) => invoke(IPC.projectsHistory, id),
+  },
+  goals: {
+    create: (input) => invoke(IPC.goalsCreate, input),
+    update: (id, input) => invoke(IPC.goalsUpdate, { id, input }),
+    setArchived: (id, archived) => invoke(IPC.goalsSetArchived, { id, archived }),
+    delete: (id) => invoke(IPC.goalsDelete, id),
+  },
+  milestones: {
+    create: (projectId, input) => invoke(IPC.milestonesCreate, { projectId, input }),
+    update: (id, input, override) => invoke(IPC.milestonesUpdate, { id, input, override }),
+    setDone: (id, done, override) => invoke(IPC.milestonesSetDone, { id, done, override }),
+    delete: (id) => invoke(IPC.milestonesDelete, id),
+    reorder: (projectId, ids) => invoke(IPC.milestonesReorder, { projectId, ids }),
+    toggleChecklistItem: (itemId, done) => invoke(IPC.checklistToggle, { itemId, done }),
+  },
+  templates: {
+    saveProject: (projectId, name, description) =>
+      invoke(IPC.templatesSave, { projectId, name, description }),
+    delete: (id) => invoke(IPC.templatesDelete, id),
+    createProject: (request) => invoke(IPC.templatesUse, request),
+  },
+  links: {
+    open: (id) => invoke(IPC.linksOpen, id),
+    chooseFile: () => invoke(IPC.linksChooseFile),
+  },
 };
 
 contextBridge.exposeInMainWorld('ascend', api);

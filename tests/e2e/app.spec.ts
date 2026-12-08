@@ -38,7 +38,20 @@ test('runs securely and keeps preferences across a restart', async () => {
   expect(exposure).toEqual({
     require: 'undefined',
     process: 'undefined',
-    bridge: ['activity', 'app', 'categories', 'platform', 'reminders', 'settings', 'tasks'],
+    bridge: [
+      'activity',
+      'app',
+      'categories',
+      'goals',
+      'links',
+      'milestones',
+      'platform',
+      'projects',
+      'reminders',
+      'settings',
+      'tasks',
+      'templates',
+    ],
   });
 
   const rejected = await page.evaluate(() =>
@@ -90,6 +103,71 @@ test('stores tasks in SQLite and keeps them across a restart', async () => {
   await app.close();
 });
 
+test('keeps goals, projects and milestone progress across a restart', async () => {
+  let app = await launch();
+  let page = await app.firstWindow();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+  type Bridge = {
+    projects: { create: (input: unknown) => Promise<{ ok: boolean; data: { id: string } }> };
+    milestones: {
+      create: (projectId: string, input: unknown) => Promise<unknown>;
+    };
+  };
+  const projectId = await page.evaluate(async () => {
+    const api = (globalThis as unknown as { ascend: Bridge }).ascend;
+    const project = await api.projects.create({
+      title: 'Launch plan',
+      description: '',
+      goalId: null,
+      priority: 'medium',
+      startDate: null,
+      dueDate: null,
+      weighted: false,
+      notes: '',
+      links: [],
+    });
+    for (const title of ['Draft', 'Review']) {
+      await api.milestones.create(project.data.id, {
+        title,
+        description: '',
+        instructions: '',
+        priority: 'medium',
+        dueDate: null,
+        weight: 1,
+        notes: '',
+        checklist: [],
+        dependsOn: [],
+        links: [],
+      });
+    }
+    return project.ok ? project.data.id : null;
+  });
+  expect(projectId).toBeTruthy();
+  await app.close();
+
+  app = await launch();
+  page = await app.firstWindow();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await page.keyboard.press('Control+4');
+  await page.getByRole('button', { name: /^Open project Launch plan, 0 percent/ }).click();
+  await page.getByRole('button', { name: 'Mark complete' }).first().click();
+  await expect(page.getByRole('progressbar', { name: 'Project progress' })).toHaveAttribute(
+    'aria-valuenow',
+    '50',
+  );
+  await app.close();
+
+  app = await launch();
+  page = await app.firstWindow();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await page.keyboard.press('Control+4');
+  await expect(
+    page.getByRole('button', { name: /^Open project Launch plan, 50 percent/ }),
+  ).toBeVisible();
+  await app.close();
+});
+
 test('fires a reminder from the background after the window is closed', async () => {
   test.setTimeout(240_000);
   const app = await launch();
@@ -117,6 +195,7 @@ test('fires a reminder from the background after the window is closed', async ()
       title: 'Background reminder',
       description: '',
       categoryId: null,
+      projectId: null,
       priority: 'medium',
       status: 'pending',
       startDate: null,

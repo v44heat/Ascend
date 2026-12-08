@@ -74,6 +74,8 @@ export const taskInputSchema = z
     title: titleSchema,
     description: z.string().max(LIMITS.description, 'The description is too long.'),
     categoryId: idSchema.nullable(),
+    /** The project this task belongs to, if any. */
+    projectId: idSchema.nullable(),
     priority: prioritySchema,
     status: statusSchema,
     startDate: dateSchema.nullable(),
@@ -127,6 +129,7 @@ export interface Task {
   title: string;
   description: string;
   categoryId: string | null;
+  projectId: string | null;
   priority: Priority;
   status: TaskStatus;
   startDate: string | null;
