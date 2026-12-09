@@ -3,8 +3,8 @@
 An offline-first personal productivity and life management app for Windows. No account, no cloud
 service, no telemetry.
 
-**Status:** Phase 4 of 10. Tasks, a calendar, Windows reminders, and goals and projects work, stored
-in a local SQLite database. Habit, analytics and backup features are not built yet; their pages say
+**Status:** Phase 5 of 10. Tasks, a calendar, Windows reminders, goals and projects, and habits work,
+stored in a local SQLite database. Analytics and backup features are not built yet; their pages say
 which phase delivers them.
 
 ## What works now
@@ -20,6 +20,9 @@ which phase delivers them.
 - Goals, projects and milestones with checklists, dependencies, equal or weighted progress,
   templates, notes, links, archive and history; milestone deadlines on the calendar
 - Optional link from a task to a project; project progress cards on the overview
+- Habits with daily, certain-day, every-few-days and times-a-week schedules, daily check-ins,
+  streaks, a habit calendar, weekly completion and a record of missed days; habits on the calendar
+  and overview
 - Dark, light and system themes
 
 ## Reminders and the PC being off
@@ -82,3 +85,4 @@ data by hand, close ASCEND first. Built-in backup and restore arrive in a later 
 - [Phase 2: database and task management](docs/PHASE-02.md)
 - [Phase 3: calendar and reminders](docs/PHASE-03.md)
 - [Phase 4: goals, projects and milestones](docs/PHASE-04.md)
+- [Phase 5: habit tracking](docs/PHASE-05.md)

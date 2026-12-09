@@ -2,7 +2,7 @@ import type { PageId } from '../../navigation';
 
 export type ModulePageId = Exclude<
   PageId,
-  'overview' | 'tasks' | 'calendar' | 'projects' | 'reminders' | 'settings' | 'about'
+  'overview' | 'tasks' | 'calendar' | 'projects' | 'habits' | 'reminders' | 'settings' | 'about'
 >;
 
 export interface ModulePlan {
@@ -11,17 +11,6 @@ export interface ModulePlan {
 }
 
 export const MODULE_PLANS: Record<ModulePageId, ModulePlan> = {
-  habits: {
-    phase: 5,
-    capabilities: [
-      { title: 'Flexible schedules', detail: 'Daily, weekly or custom recurrence.' },
-      { title: 'Check-ins and streaks', detail: 'Current and longest streak for each habit.' },
-      {
-        title: 'Habit calendar',
-        detail: 'Missed days are recorded without being treated as failed tasks.',
-      },
-    ],
-  },
   analytics: {
     phase: 6,
     capabilities: [

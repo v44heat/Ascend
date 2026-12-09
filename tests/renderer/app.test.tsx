@@ -8,10 +8,14 @@ import { openDatabase, type Db } from '../../src/main/db/database';
 import { createHandler } from '../../src/main/ipc/create-handler';
 import { CategoryRepository } from '../../src/main/repositories/category-repository';
 import { CategoryService } from '../../src/main/services/category-service';
+import { HabitService } from '../../src/main/services/habit-service';
 import { ProjectService } from '../../src/main/services/project-service';
 import { ReminderService } from '../../src/main/services/reminder-service';
 import { TaskService } from '../../src/main/services/task-service';
 import { App } from '../../src/renderer/src/App';
+import { useHabits } from '../../src/renderer/src/stores/habits';
+import { useHabitView } from '../../src/renderer/src/stores/habitView';
+import { longDate } from '../../src/renderer/src/features/calendar/events';
 import { useNavigation } from '../../src/renderer/src/stores/navigation';
 import { useProjects } from '../../src/renderer/src/stores/projects';
 import { useProjectView } from '../../src/renderer/src/stores/projectView';
@@ -35,6 +39,14 @@ import {
   templateIdSchema,
   useTemplateSchema,
 } from '../../src/shared/projects';
+import {
+  checkInSchema,
+  clearCheckInSchema,
+  habitArchiveSchema,
+  habitInputSchema,
+  habitUpdateSchema,
+} from '../../src/shared/habits';
+import { toDateKey } from '../../src/shared/dates';
 import { snoozeSchema } from '../../src/shared/reminders';
 import { DEFAULT_SETTINGS, type Settings } from '../../src/shared/settings';
 import {
@@ -52,6 +64,7 @@ let db: Db;
 let service: TaskService;
 let reminderService: ReminderService;
 let projectService: ProjectService;
+let habitService: HabitService;
 const openedLinks: string[] = [];
 
 /** The task side of the bridge runs the real validation, services and an in-memory database. */
@@ -60,6 +73,7 @@ function createTaskBridge() {
   service = new TaskService(db);
   reminderService = new ReminderService(db);
   projectService = new ProjectService(db);
+  habitService = new HabitService(db);
   const categories = new CategoryService(new CategoryRepository(db));
   const call = <S extends z.ZodType, R>(schema: S, run: (input: z.output<S>) => R) => {
     const handler = createHandler({ schema, isTrustedSender: () => true, run });
@@ -121,6 +135,14 @@ function createTaskBridge() {
     return { opened: true };
   });
   const chooseFile = call(none, () => null);
+  const h = habitService;
+  const habitsSnapshot = call(none, () => h.snapshot());
+  const habitCreate = call(habitInputSchema, (input) => h.create(input));
+  const habitUpdate = call(habitUpdateSchema, ({ id, input }) => h.update(id, input));
+  const habitArchive = call(habitArchiveSchema, ({ id, archived }) => h.setArchived(id, archived));
+  const habitDelete = call(idSchema, (id) => h.delete(id));
+  const habitCheckIn = call(checkInSchema, (input) => h.checkIn(input));
+  const habitClear = call(clearCheckInSchema, ({ habitId, date }) => h.clearCheckIn(habitId, date));
   return {
     projects: {
       snapshot: () => projectsSnapshot(),
@@ -150,6 +172,15 @@ function createTaskBridge() {
       createProject: (request) => tplUse(request),
     },
     links: { open: (id) => linkOpen(id), chooseFile: () => chooseFile() },
+    habits: {
+      snapshot: () => habitsSnapshot(),
+      create: (input) => habitCreate(input),
+      update: (id, input) => habitUpdate({ id, input }),
+      setArchived: (id, archived) => habitArchive({ id, archived }),
+      delete: (id) => habitDelete(id),
+      checkIn: (input) => habitCheckIn(input),
+      clearCheckIn: (habitId, date) => habitClear({ habitId, date }),
+    },
     reminders: {
       snapshot: () => snapshot(),
       snooze: (id, minutes) => snooze({ id, minutes }),
@@ -184,6 +215,7 @@ function createTaskBridge() {
     | 'milestones'
     | 'templates'
     | 'links'
+    | 'habits'
   >;
 }
 
@@ -238,6 +270,8 @@ beforeEach(() => {
   openedLinks.length = 0;
   useProjects.setState({ status: 'loading', goals: [], projects: [], templates: [], error: null });
   useProjectView.setState({ projectId: null, milestoneId: null, showArchived: false });
+  useHabits.setState({ status: 'loading', habits: [], logs: [], error: null });
+  useHabitView.setState({ habitId: null, showArchived: false, creating: false });
   useTaskView.getState().clearFilters();
   useTaskView.setState((state) => ({ editor: null, filters: { ...state.filters, view: 'open' } }));
 });
@@ -318,11 +352,13 @@ describe('ASCEND shell', () => {
     expect(bridge.settings.reset).toHaveBeenCalledOnce();
   });
 
-  it('opens a module from quick add', async () => {
+  it('opens a page from quick add', async () => {
     const user = await start();
     await user.click(screen.getByRole('button', { name: 'Quick add' }));
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: /Habit/ }));
-    expect(title()).toHaveTextContent('My Habits');
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: /Goals & projects/ }),
+    );
+    expect(title()).toHaveTextContent('Goals & Projects');
   });
 
   it('shows real application details on About', async () => {
@@ -785,6 +821,202 @@ describe('tasks', () => {
       await user.click(screen.getByRole('button', { name: 'Open: Rubric' }));
       await vi.waitFor(() => expect(openedLinks).toEqual(['https://example.com/rubric']));
       expect(created.links).toHaveLength(1);
+    });
+  });
+  describe('habits', () => {
+    const day = (offset: number) =>
+      toDateKey(new Date(new Date().setHours(12) + offset * 86_400_000));
+    const base = {
+      name: 'Read',
+      description: '',
+      kind: 'daily' as const,
+      weekdays: [],
+      intervalDays: null,
+      weeklyTarget: null,
+      startDate: day(-3),
+      endDate: null,
+    };
+    const seed = (overrides: Partial<typeof base> = {}) =>
+      habitService.create({ ...base, ...overrides });
+    const open = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(
+        within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', {
+          name: 'My Habits',
+        }),
+      );
+    };
+    const row = (name: string) =>
+      screen.getByRole('button', { name: `Open habit ${name}` }).closest('li') as HTMLElement;
+
+    it('adds a habit from the form and opens it', async () => {
+      const user = await start();
+      await open(user);
+      await user.click((await screen.findAllByRole('button', { name: 'New habit' }))[0]!);
+      const dialog = await screen.findByRole('dialog', { name: 'New habit' });
+      await user.type(within(dialog).getByLabelText('Name'), 'Stretch');
+      await user.click(within(dialog).getByRole('radio', { name: 'Times a week' }));
+      const target = within(dialog).getByLabelText('Times each week');
+      await user.clear(target);
+      await user.type(target, '4');
+      await user.click(within(dialog).getByRole('button', { name: 'Add habit' }));
+      expect(await screen.findByRole('heading', { name: 'Stretch' })).toBeInTheDocument();
+      expect(habitService.snapshot().habits[0]).toMatchObject({
+        name: 'Stretch',
+        kind: 'weekly_count',
+        weeklyTarget: 4,
+      });
+    });
+
+    it('explains what is wrong instead of saving', async () => {
+      const user = await start();
+      await open(user);
+      await user.click((await screen.findAllByRole('button', { name: 'New habit' }))[0]!);
+      const dialog = await screen.findByRole('dialog', { name: 'New habit' });
+      await user.click(within(dialog).getByRole('radio', { name: 'Certain days' }));
+      for (const name of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']) {
+        await user.click(within(dialog).getByRole('button', { name }));
+      }
+      await user.click(within(dialog).getByRole('button', { name: 'Add habit' }));
+      expect(await within(dialog).findByText('Enter a name.')).toBeInTheDocument();
+      expect(within(dialog).getByText('Choose at least one day.')).toBeInTheDocument();
+      expect(habitService.snapshot().habits).toEqual([]);
+    });
+
+    it('checks a habit off for today and undoes it', async () => {
+      const habit = seed();
+      const user = await start();
+      await open(user);
+      await user.click(await screen.findByRole('button', { name: 'Mark Read done for today' }));
+      await vi.waitFor(() => expect(habitService.snapshot().logs).toHaveLength(1));
+      expect(habitService.snapshot().logs[0]).toMatchObject({
+        habitId: habit.id,
+        date: day(0),
+        status: 'done',
+      });
+      expect(within(row('Read')).getByText(/Streak 1 day/)).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Undo today’s check-in for Read' }));
+      await vi.waitFor(() => expect(habitService.snapshot().logs).toEqual([]));
+    });
+
+    it('keeps the streak when a day is skipped, and counts missed days without making tasks', async () => {
+      const habit = seed();
+      habitService.checkIn({ habitId: habit.id, date: day(-3), status: 'done', note: '' });
+      habitService.checkIn({ habitId: habit.id, date: day(-2), status: 'done', note: '' });
+      // day(-1) is missed.
+      const user = await start();
+      await open(user);
+      await user.click(await screen.findByRole('button', { name: 'Skip Read today' }));
+      await vi.waitFor(() => expect(within(row('Read')).getByText('Skipped')).toBeInTheDocument());
+      // The miss yesterday ended the earlier run; today's skip neither adds nor removes anything.
+      expect(within(row('Read')).getByText(/Streak 0 days · best 2/)).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Open habit Read' }));
+      const missed = await screen.findByRole('region', { name: 'Missed days' });
+      expect(within(missed).getByText(longDate(day(-1)))).toBeInTheDocument();
+      expect(
+        within(missed).getByText(/never becomes a task|Nothing here becomes a task/),
+      ).toBeInTheDocument();
+      expect(service.list()).toEqual([]);
+    });
+
+    it('shows streaks and fills in a missed day from the habit calendar', async () => {
+      const habit = seed();
+      habitService.checkIn({ habitId: habit.id, date: day(-3), status: 'done', note: '' });
+      habitService.checkIn({ habitId: habit.id, date: day(-2), status: 'done', note: '' });
+      const user = await start();
+      await open(user);
+      await user.click(await screen.findByRole('button', { name: 'Open habit Read' }));
+      const stat = (label: string) => screen.getByText(label).closest('div') as HTMLElement;
+      expect(within(stat('Longest streak')).getByText('2 days')).toBeInTheDocument();
+      expect(within(stat('Current streak')).getByText('0 days')).toBeInTheDocument();
+      // Record the missed day: both streaks become three.
+      await user.click(screen.getByRole('button', { name: `${longDate(day(-1))}: not recorded` }));
+      const dialog = await screen.findByRole('dialog', { name: new RegExp('Read, ') });
+      await user.type(within(dialog).getByLabelText('Note (optional)'), 'Caught up');
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+      await vi.waitFor(() =>
+        expect(within(stat('Current streak')).getByText('3 days')).toBeInTheDocument(),
+      );
+      expect(habitService.snapshot().logs.find((log) => log.date === day(-1))).toMatchObject({
+        status: 'done',
+        note: 'Caught up',
+      });
+      expect(
+        within(screen.getByRole('region', { name: 'Missed days' })).getByText(
+          'Nothing missed so far.',
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it('archives a habit, keeps its history and restores it', async () => {
+      const habit = seed();
+      habitService.checkIn({ habitId: habit.id, date: day(-1), status: 'done', note: '' });
+      const user = await start();
+      await open(user);
+      await user.click(await screen.findByRole('button', { name: 'Open habit Read' }));
+      await user.click(screen.getByRole('button', { name: 'Archive habit' }));
+      await vi.waitFor(() => expect(habitService.snapshot().habits[0]?.archived).toBe(true));
+      expect(habitService.snapshot().logs).toHaveLength(1);
+      await user.click(screen.getByRole('button', { name: 'Restore habit' }));
+      await vi.waitFor(() => expect(habitService.snapshot().habits[0]?.archived).toBe(false));
+    });
+
+    it('edits a habit and deletes it with its history after confirming', async () => {
+      const habit = seed();
+      habitService.checkIn({ habitId: habit.id, date: day(-1), status: 'done', note: '' });
+      const user = await start();
+      await open(user);
+      await user.click(await screen.findByRole('button', { name: 'Open habit Read' }));
+      await user.click(screen.getByRole('button', { name: 'Edit habit' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Edit habit' });
+      const name = within(dialog).getByLabelText('Name');
+      await user.clear(name);
+      await user.type(name, 'Read more');
+      await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+      await vi.waitFor(() => expect(habitService.snapshot().habits[0]?.name).toBe('Read more'));
+      await user.click(screen.getByRole('button', { name: 'Edit habit' }));
+      await user.click(
+        within(await screen.findByRole('dialog', { name: 'Edit habit' })).getByRole('button', {
+          name: 'Delete',
+        }),
+      );
+      await user.click(await screen.findByRole('button', { name: 'Delete habit' }));
+      await vi.waitFor(() => expect(habitService.snapshot()).toEqual({ habits: [], logs: [] }));
+    });
+
+    it('shows today’s habits on the overview and checks them off there', async () => {
+      seed({ name: 'Plan the day' });
+      await start();
+      const card = await screen.findByRole('region', { name: 'Habits' });
+      expect(await within(card).findByText('Plan the day')).toBeInTheDocument();
+      await userEvent.click(
+        within(card).getByRole('button', { name: 'Mark Plan the day done for today' }),
+      );
+      await vi.waitFor(() => expect(habitService.snapshot().logs).toHaveLength(1));
+      expect(await within(card).findByText('1 of 1')).toBeInTheDocument();
+    });
+
+    it('shows habit days on the calendar and opens the habit', async () => {
+      seed({ name: 'Meditate' });
+      const user = await start();
+      await user.keyboard('{Control>}3{/Control}');
+      const chips = await screen.findAllByRole('button', { name: /^Meditate\. Habit/ });
+      expect(chips.length).toBeGreaterThan(3);
+      // The layer can be hidden.
+      const layers = within(screen.getByRole('group', { name: 'Show on calendar' }));
+      await user.click(layers.getByRole('button', { name: /Habits$/ }));
+      expect(screen.queryAllByRole('button', { name: /^Meditate\. Habit/ })).toHaveLength(0);
+      await user.click(layers.getByRole('button', { name: /Habits$/ }));
+      await user.click((await screen.findAllByRole('button', { name: /^Meditate\. Habit/ }))[0]!);
+      expect(await screen.findByRole('heading', { name: 'Meditate' })).toBeInTheDocument();
+      expect(title()).toHaveTextContent('My Habits');
+    });
+
+    it('opens the new habit form from Quick add', async () => {
+      const user = await start();
+      await user.click(screen.getByRole('button', { name: 'Quick add' }));
+      await user.click(await screen.findByRole('button', { name: 'New habit' }));
+      expect(await screen.findByRole('dialog', { name: 'New habit' })).toBeInTheDocument();
+      expect(title()).toHaveTextContent('My Habits');
     });
   });
 });

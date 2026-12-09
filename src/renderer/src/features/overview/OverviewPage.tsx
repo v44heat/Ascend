@@ -1,28 +1,13 @@
-import { ArrowRight, Repeat } from 'lucide-react';
 import { toDateKey } from '../../../../shared/dates';
-import { Button } from '../../components/ui/Button';
-import { Card } from '../../components/ui/Card';
-import { EmptyState } from '../../components/ui/EmptyState';
 import { useNow } from '../../lib/useNow';
-import { getPage, type PageId } from '../../navigation';
-import { useNavigation } from '../../stores/navigation';
 import { useTasks } from '../../stores/tasks';
 import { useTaskView } from '../../stores/taskView';
 import { isOpen } from '../tasks/filters';
 import { TaskGate } from '../tasks/TaskGate';
+import { HabitPanel } from './HabitPanel';
 import { ProjectPanel } from './ProjectPanel';
 import { DayHorizon } from './DayHorizon';
 import { ActivityPanel, DeadlinePanel, PriorityPanel, TaskStats, WeeklyPanel } from './TaskPanels';
-
-function OpenPage({ page }: { page: PageId }) {
-  const navigate = useNavigation((state) => state.navigate);
-  return (
-    <Button onClick={() => navigate(page)}>
-      Open {getPage(page).label}
-      <ArrowRight size={14} aria-hidden />
-    </Button>
-  );
-}
 
 export function OverviewPage() {
   const now = useNow();
@@ -47,11 +32,7 @@ export function OverviewPage() {
             <DeadlinePanel now={now} />
             <WeeklyPanel now={now} className="lg:col-span-2" />
             <ActivityPanel className="lg:row-span-2" />
-            <Card title="Habits">
-              <EmptyState icon={Repeat} title="No habits yet" action={<OpenPage page="habits" />}>
-                Check-ins and streaks arrive in Phase 5.
-              </EmptyState>
-            </Card>
+            <HabitPanel now={now} />
             <ProjectPanel now={now} />
           </div>
         </div>

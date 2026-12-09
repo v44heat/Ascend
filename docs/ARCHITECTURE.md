@@ -67,7 +67,7 @@ version of ASCEND, is left untouched and the app explains why it cannot start.
 Before an existing database is upgraded, a copy is written to `ascend.db.before-vN`.
 
 **Tables.** `settings`, `categories`, `tasks`, `subtasks`, `task_completions`, `activity_logs`,
-`reminders`, `notification_logs`. Later phases add their own (projects in Phase 4).
+`reminders`, `notification_logs`. Later phases add their own (projects in Phase 4, habits in Phase 5).
 
 **Deletion and history.** Deleting a task sets `deleted_at`, so it can be undone and its history
 survives. Reopening a task marks its completion record reverted rather than removing it. Deleting a
@@ -152,6 +152,34 @@ projects snapshot, as a third layer.
   and read. Deadlines are day offsets from the chosen start date; dependencies are positions in the
   list. The trade-off is that templates cannot be queried by milestone, which nothing needs.
 - **Tasks.** `projectId` on a task is optional. The service checks the project exists.
+
+## Habits
+
+- **Tables** (migration 5). `habits` holds the schedule as a `kind` (`daily`, `weekdays`, `interval`,
+  `weekly_count`), a weekday bit mask (bit 0 is Sunday), `interval_days`, `weekly_target`, a start
+  date and an optional end date, with `CHECK` constraints so a row cannot hold a schedule that
+  does not match its kind. `habit_logs` has one row per habit per day (`UNIQUE (habit_id, log_date)`,
+  `ON DELETE CASCADE`) with a status of `done` or `skipped` and a note.
+- **A missed day is never stored.** It is a scheduled past day with no row, worked out when needed.
+  Nothing creates a task, an activity entry or a notification for it.
+- **Calculations** (`shared/habit-stats.ts`, pure). The main process and the interface use the same
+  functions, as for project progress. Weeks start on Monday.
+  - _Day state_: done, skipped, missed, due, upcoming or off (not scheduled).
+  - _Streak_: a run of scheduled days that were all done. Unscheduled days do not break it, a
+    skipped day is neutral, and today is neutral until it has passed. A times-a-week habit counts
+    consecutive weeks that reached the target, and the current week counts once it is met.
+  - _Completion_: done ÷ expected over a period. Skipped days and days after today are not expected,
+    and a check-in on an unscheduled day never pushes a rate above 100%. A times-a-week habit
+    expects its target for each week that touches the period.
+- **Rules in the service** (`HabitService`). Earlier days can be filled in, but not the future,
+  days before the start date or after the end date; skipping does not apply to a times-a-week habit.
+  Editing a schedule does not rewrite history: old check-ins stay and are counted by the new
+  schedule.
+- **Renderer.** `useHabits` keeps a copy of the habits and every check-in, and re-reads after each
+  change. `useHabitView` holds which habit is open, and whether the new-habit form was requested by
+  Quick add.
+- **Calendar.** Habit days are built only for the days on screen (`visibleRange`), because a habit
+  repeats forever. A times-a-week habit appears on the days it was done.
 
 ## Design system
 

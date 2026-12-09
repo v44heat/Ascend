@@ -1,3 +1,4 @@
+import type { CheckInInput, Habit, HabitInput, HabitsSnapshot } from './habits';
 import type {
   Goal,
   GoalInput,
@@ -65,6 +66,13 @@ export const IPC = {
   templatesUse: 'templates:use',
   linksOpen: 'links:open',
   linksChooseFile: 'links:choose-file',
+  habitsSnapshot: 'habits:snapshot',
+  habitsCreate: 'habits:create',
+  habitsUpdate: 'habits:update',
+  habitsSetArchived: 'habits:set-archived',
+  habitsDelete: 'habits:delete',
+  habitsCheckIn: 'habits:check-in',
+  habitsClearCheckIn: 'habits:clear-check-in',
 } as const;
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC];
@@ -176,6 +184,16 @@ export interface AscendApi {
     open: (id: string) => Promise<IpcResult<OpenLinkResult>>;
     /** Lets the person pick a file. The path is returned; nothing is read or opened. */
     chooseFile: () => Promise<IpcResult<string | null>>;
+  };
+  habits: {
+    snapshot: () => Promise<IpcResult<HabitsSnapshot>>;
+    create: (input: HabitInput) => Promise<IpcResult<Habit>>;
+    update: (id: string, input: HabitInput) => Promise<IpcResult<Habit>>;
+    setArchived: (id: string, archived: boolean) => Promise<IpcResult<Habit>>;
+    delete: (id: string) => Promise<IpcResult<null>>;
+    /** Records a day as done or skipped, replacing any earlier record for it. */
+    checkIn: (input: CheckInInput) => Promise<IpcResult<null>>;
+    clearCheckIn: (habitId: string, date: string) => Promise<IpcResult<null>>;
   };
 }
 

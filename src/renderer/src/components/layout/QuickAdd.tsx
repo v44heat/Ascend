@@ -1,16 +1,10 @@
-import { BellRing, ListChecks, Plus, Repeat, Target, type LucideIcon } from 'lucide-react';
+import { BellRing, ListChecks, Plus, Repeat, Target } from 'lucide-react';
 import type { KeyboardEvent } from 'react';
-import type { PageId } from '../../navigation';
+import { useHabitView } from '../../stores/habitView';
 import { useNavigation } from '../../stores/navigation';
 import { useTaskView } from '../../stores/taskView';
-import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { Popover } from '../ui/Popover';
-
-// Modules that cannot create records yet open their page instead.
-const PLANNED: { label: string; icon: LucideIcon; page: PageId; phase: number }[] = [
-  { label: 'Habit', icon: Repeat, page: 'habits', phase: 5 },
-];
 
 function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
   const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
@@ -24,6 +18,7 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
 export function QuickAdd() {
   const navigate = useNavigation((state) => state.navigate);
   const openEditor = useTaskView((state) => state.openEditor);
+  const setCreating = useHabitView((state) => state.setCreating);
   return (
     <Popover
       label="Quick add"
@@ -72,24 +67,18 @@ export function QuickAdd() {
             <Target size={15} className="text-accent-ink" aria-hidden />
             <span className="flex-1 text-left">Goals &amp; projects</span>
           </button>
-          <p className="mt-1 border-t border-line px-2.5 pt-2 pb-1 text-xs text-muted">
-            Coming in later phases
-          </p>
-          {PLANNED.map(({ label, icon: Icon, page, phase }) => (
-            <button
-              key={page}
-              type="button"
-              onClick={() => {
-                navigate(page);
-                close();
-              }}
-              className="flex h-9 w-full items-center gap-3 rounded-lg px-2.5 text-[13px] hover:bg-raised"
-            >
-              <Icon size={15} className="text-muted" aria-hidden />
-              <span className="flex-1 text-left">{label}</span>
-              <Badge>Phase {phase}</Badge>
-            </button>
-          ))}
+          <button
+            type="button"
+            onClick={() => {
+              close();
+              setCreating(true);
+              navigate('habits');
+            }}
+            className="flex h-9 w-full items-center gap-3 rounded-lg px-2.5 text-[13px] hover:bg-raised"
+          >
+            <Repeat size={15} className="text-accent-ink" aria-hidden />
+            <span className="flex-1 text-left">New habit</span>
+          </button>
         </div>
       )}
     </Popover>

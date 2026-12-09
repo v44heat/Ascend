@@ -214,5 +214,41 @@ export const MIGRATIONS: readonly string[] = [
   -- being removed.
   ALTER TABLE activity_logs ADD COLUMN project_id TEXT;
   CREATE INDEX idx_activity_project ON activity_logs(project_id);
+  `, // Phase 5: habits and their day-by-day check-ins.
+  `
+  -- A habit's schedule is one of four kinds; the columns that do not apply are NULL (or 0 for the
+  -- weekday mask, bit 0 = Sunday ... bit 6 = Saturday).
+  CREATE TABLE habits (
+    id            TEXT PRIMARY KEY,
+    name          TEXT NOT NULL CHECK (length(name) > 0),
+    description   TEXT NOT NULL DEFAULT '',
+    kind          TEXT NOT NULL CHECK (kind IN ('daily','weekdays','interval','weekly_count')),
+    weekday_mask  INTEGER NOT NULL DEFAULT 0 CHECK (weekday_mask BETWEEN 0 AND 127),
+    interval_days INTEGER CHECK (interval_days IS NULL OR interval_days BETWEEN 2 AND 365),
+    weekly_target INTEGER CHECK (weekly_target IS NULL OR weekly_target BETWEEN 1 AND 7),
+    start_date    TEXT NOT NULL,
+    end_date      TEXT,
+    created_at    TEXT NOT NULL,
+    updated_at    TEXT NOT NULL,
+    archived_at   TEXT,
+    CHECK (end_date IS NULL OR end_date >= start_date),
+    CHECK (kind <> 'weekdays' OR weekday_mask > 0),
+    CHECK (kind <> 'interval' OR interval_days IS NOT NULL),
+    CHECK (kind <> 'weekly_count' OR weekly_target IS NOT NULL)
+  );
+
+  -- One row per habit per day that was checked off or deliberately skipped. A scheduled day with no
+  -- row is "missed", which is worked out when needed and never stored.
+  CREATE TABLE habit_logs (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    habit_id   TEXT NOT NULL REFERENCES habits(id) ON DELETE CASCADE,
+    log_date   TEXT NOT NULL,
+    status     TEXT NOT NULL CHECK (status IN ('done','skipped')),
+    note       TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (habit_id, log_date)
+  );
+  CREATE INDEX idx_habit_logs_date ON habit_logs(log_date);
   `,
 ];
