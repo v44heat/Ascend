@@ -1,5 +1,6 @@
 import { BellRing, Flag, Milestone, Repeat, type LucideIcon } from 'lucide-react';
 import { cn } from '../../lib/cn';
+import { useHabitView } from '../../stores/habitView';
 import { useNavigation } from '../../stores/navigation';
 import { useProjectView } from '../../stores/projectView';
 import { useTaskView } from '../../stores/taskView';
@@ -45,6 +46,7 @@ export function EventChip({
 }) {
   const openEditor = useTaskView((state) => state.openEditor);
   const openProject = useProjectView((state) => state.open);
+  const openHabit = useHabitView((state) => state.open);
   const navigate = useNavigation((state) => state.navigate);
   const style = KIND_STYLES[event.kind];
   const Icon = style.icon;
@@ -58,6 +60,11 @@ export function EventChip({
       type="button"
       onClick={() => {
         if (event.taskId) return openEditor(event.taskId);
+        if (event.habitId) {
+          openHabit(event.habitId);
+          navigate('habits');
+          return;
+        }
         if (event.projectId) {
           openProject(event.projectId, event.milestoneId ?? undefined);
           navigate('projects');

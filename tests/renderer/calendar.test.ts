@@ -5,9 +5,11 @@ import {
   monthGrid,
   shiftAnchor,
   startOfWeek,
+  visibleRange,
   weekOf,
 } from '../../src/renderer/src/features/calendar/events';
 import type { Reminder } from '../../src/shared/reminders';
+import type { Habit, HabitLog } from '../../src/shared/habits';
 import type { Milestone, Project } from '../../src/shared/projects';
 import type { Task } from '../../src/shared/tasks';
 
@@ -147,5 +149,61 @@ describe('calendar events', () => {
     });
     expect(byId['milestone:b']?.overdue).toBe(true);
     expect(byId['milestone:c']).toMatchObject({ done: true, overdue: false });
+  });
+  it('puts habits on the days they are scheduled, never as overdue, and leaves skipped days off', () => {
+    const habit = (id: string, overrides: Partial<Habit>): Habit =>
+      ({
+        id,
+        name: `H${id}`,
+        kind: 'daily',
+        weekdays: [],
+        intervalDays: null,
+        weeklyTarget: null,
+        startDate: '2026-03-02',
+        endDate: null,
+        archived: false,
+        ...overrides,
+      }) as Habit;
+    const logs: HabitLog[] = [
+      { habitId: 'a', date: '2026-03-03', status: 'done', note: '' },
+      { habitId: 'a', date: '2026-03-04', status: 'skipped', note: '' },
+      { habitId: 'w', date: '2026-03-05', status: 'done', note: '' },
+    ];
+    const events = buildEvents([], now, [], {
+      habits: [
+        habit('a', {}),
+        habit('m', { kind: 'weekdays', weekdays: [1] }),
+        habit('w', { kind: 'weekly_count', weeklyTarget: 3 }),
+        habit('x', { archived: true }),
+      ],
+      logs,
+      from: '2026-03-01',
+      to: '2026-03-08',
+    });
+    const of = (id: string) =>
+      events.filter((event) => event.habitId === id).map((event) => event.date);
+    // Daily from the start date (not before it), minus the skipped day.
+    expect(of('a')).toEqual([
+      '2026-03-02',
+      '2026-03-03',
+      '2026-03-05',
+      '2026-03-06',
+      '2026-03-07',
+      '2026-03-08',
+    ]);
+    expect(of('m')).toEqual(['2026-03-02']);
+    expect(of('w')).toEqual(['2026-03-05']);
+    expect(of('x')).toEqual([]);
+    expect(events.every((event) => event.kind === 'habit' && !event.overdue)).toBe(true);
+    expect(events.find((event) => event.id === 'habit:a:2026-03-03')?.done).toBe(true);
+    expect(events.find((event) => event.id === 'habit:a:2026-03-02')?.done).toBe(false);
+  });
+
+  it('works out the days on screen for each view', () => {
+    expect(visibleRange('day', '2026-03-04')).toEqual({ from: '2026-03-04', to: '2026-03-04' });
+    expect(visibleRange('week', '2026-03-04')).toEqual({ from: '2026-03-02', to: '2026-03-08' });
+    const month = visibleRange('month', '2026-03-04');
+    expect(month.from).toBe('2026-02-23');
+    expect(month.to).toBe('2026-04-05');
   });
 });

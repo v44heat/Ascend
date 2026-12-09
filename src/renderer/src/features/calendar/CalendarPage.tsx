@@ -6,12 +6,19 @@ import { SegmentedControl } from '../../components/ui/SegmentedControl';
 import { cn } from '../../lib/cn';
 import { useNow } from '../../lib/useNow';
 import { useCalendar, type CalendarLayer } from '../../stores/calendar';
+import { useHabits } from '../../stores/habits';
 import { useProjects } from '../../stores/projects';
 import { useTasks } from '../../stores/tasks';
 import { TaskGate } from '../tasks/TaskGate';
 import { DayView } from './DayView';
 import { KIND_STYLES } from './EventChip';
-import { buildEvents, describePeriod, groupByDate, type CalendarView } from './events';
+import {
+  buildEvents,
+  describePeriod,
+  groupByDate,
+  visibleRange,
+  type CalendarView,
+} from './events';
 import { MonthView } from './MonthView';
 import { WeekView } from './WeekView';
 
@@ -54,35 +61,24 @@ function LayerToggle({
   );
 }
 
-function PendingLayer({ phase }: { phase: number }) {
-  const style = KIND_STYLES.habit;
-  const Icon = style.icon;
-  return (
-    <span
-      title={`Habits appear here in Phase ${phase}`}
-      className="inline-flex h-7 items-center gap-1.5 rounded-full border border-dashed border-line px-2.5 text-xs text-faint"
-    >
-      <span aria-hidden className={cn('size-2 rounded-full opacity-40', style.swatch)} />
-      <Icon size={12} aria-hidden />
-      Habits · Phase {phase}
-    </span>
-  );
-}
-
 function CalendarContent() {
   const now = useNow();
   const tasks = useTasks((state) => state.tasks);
   const projects = useProjects((state) => state.projects);
+  const habits = useHabits((state) => state.habits);
+  const habitLogs = useHabits((state) => state.logs);
   const { view, anchor, layers, setView, shift, today, toggleLayer } = useCalendar();
 
   const events = useMemo(
     () =>
       groupByDate(
-        buildEvents(tasks, now, projects).filter(
-          (event) => event.kind === 'habit' || layers[event.kind],
-        ),
+        buildEvents(tasks, now, projects, {
+          habits,
+          logs: habitLogs,
+          ...visibleRange(view, anchor),
+        }).filter((event) => layers[event.kind]),
       ),
-    [tasks, projects, now, layers],
+    [tasks, projects, habits, habitLogs, now, layers, view, anchor],
   );
   const hasDates =
     tasks.some((task) => task.dueDate) ||
@@ -127,7 +123,7 @@ function CalendarContent() {
           active={layers.milestone}
           onToggle={() => toggleLayer('milestone')}
         />
-        <PendingLayer phase={5} />
+        <LayerToggle kind="habit" active={layers.habit} onToggle={() => toggleLayer('habit')} />
       </div>
 
       {view === 'month' && <MonthView events={events} now={now} />}

@@ -83,6 +83,15 @@ const api: AscendApi = {
     open: (id) => invoke(IPC.linksOpen, id),
     chooseFile: () => invoke(IPC.linksChooseFile),
   },
+  habits: {
+    snapshot: () => invoke(IPC.habitsSnapshot),
+    create: (input) => invoke(IPC.habitsCreate, input),
+    update: (id, input) => invoke(IPC.habitsUpdate, { id, input }),
+    setArchived: (id, archived) => invoke(IPC.habitsSetArchived, { id, archived }),
+    delete: (id) => invoke(IPC.habitsDelete, id),
+    checkIn: (input) => invoke(IPC.habitsCheckIn, input),
+    clearCheckIn: (habitId, date) => invoke(IPC.habitsClearCheckIn, { habitId, date }),
+  },
 };
 
 contextBridge.exposeInMainWorld('ascend', api);

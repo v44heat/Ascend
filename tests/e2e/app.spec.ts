@@ -43,6 +43,7 @@ test('runs securely and keeps preferences across a restart', async () => {
       'app',
       'categories',
       'goals',
+      'habits',
       'links',
       'milestones',
       'platform',
@@ -164,6 +165,78 @@ test('keeps goals, projects and milestone progress across a restart', async () =
   await page.keyboard.press('Control+4');
   await expect(
     page.getByRole('button', { name: /^Open project Launch plan, 50 percent/ }),
+  ).toBeVisible();
+  await app.close();
+});
+
+test('keeps habits and check-ins across a restart', async () => {
+  let app = await launch();
+  let page = await app.firstWindow();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+  const date = await page.evaluate(async () => {
+    type Result<T> = { ok: boolean; data: T };
+    const api = (
+      globalThis as unknown as {
+        ascend: {
+          habits: {
+            create: (input: unknown) => Promise<Result<{ id: string }>>;
+            checkIn: (input: unknown) => Promise<Result<null>>;
+          };
+        };
+      }
+    ).ascend;
+    const pad = (value: number) => String(value).padStart(2, '0');
+    const key = (offset: number) => {
+      const day = new Date();
+      day.setDate(day.getDate() + offset);
+      return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+    };
+    const habit = await api.habits.create({
+      name: 'Evening walk',
+      description: '',
+      kind: 'daily',
+      weekdays: [],
+      intervalDays: null,
+      weeklyTarget: null,
+      startDate: key(-2),
+      endDate: null,
+    });
+    for (const offset of [-2, -1]) {
+      await api.habits.checkIn({
+        habitId: habit.data.id,
+        date: key(offset),
+        status: 'done',
+        note: '',
+      });
+    }
+    return key(0);
+  });
+  expect(date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  await app.close();
+
+  app = await launch();
+  page = await app.firstWindow();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('button', { name: 'My Habits' })
+    .click();
+  await expect(page.getByText(/Streak 2 days/)).toBeVisible();
+  await page.getByRole('button', { name: 'Mark Evening walk done for today' }).click();
+  await expect(page.getByText(/Streak 3 days/)).toBeVisible();
+  await app.close();
+
+  app = await launch();
+  page = await app.firstWindow();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('button', { name: 'My Habits' })
+    .click();
+  await expect(page.getByText(/Streak 3 days/)).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Undo today’s check-in for Evening walk' }),
   ).toBeVisible();
   await app.close();
 });

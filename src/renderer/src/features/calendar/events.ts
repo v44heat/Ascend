@@ -6,11 +6,12 @@ import {
   toDateKey,
   toTimeKey,
 } from '../../../../shared/dates';
+import { isScheduled } from '../../../../shared/habit-stats';
+import type { Habit, HabitLog } from '../../../../shared/habits';
 import type { Project } from '../../../../shared/projects';
 import type { Task } from '../../../../shared/tasks';
 import { isOpen, isOverdue } from '../tasks/filters';
 
-/** Habits arrive with habit tracking (Phase 5). */
 export type EventKind = 'deadline' | 'reminder' | 'milestone' | 'habit';
 
 export interface CalendarEvent {
@@ -26,6 +27,8 @@ export interface CalendarEvent {
   /** For a milestone: its project and itself. */
   projectId: string | null;
   milestoneId: string | null;
+  /** For a habit day: the habit. */
+  habitId: string | null;
   done: boolean;
   overdue: boolean;
 }
@@ -40,6 +43,7 @@ export function buildEvents(
   tasks: Task[],
   now: Date,
   projects: readonly Project[] = [],
+  habitData: HabitEventSource | null = null,
 ): CalendarEvent[] {
   const events: CalendarEvent[] = [];
   for (const task of tasks) {
@@ -54,6 +58,7 @@ export function buildEvents(
         taskId: task.id,
         projectId: null,
         milestoneId: null,
+        habitId: null,
         done: task.status === 'completed',
         overdue: isOverdue(task, now),
       });
@@ -71,6 +76,7 @@ export function buildEvents(
         taskId: task.id,
         projectId: null,
         milestoneId: null,
+        habitId: null,
         done: false,
         overdue: false,
       });
@@ -91,12 +97,66 @@ export function buildEvents(
         taskId: null,
         projectId: project.id,
         milestoneId: milestone.id,
+        habitId: null,
         done,
         overdue: !done && milestone.dueDate < today,
       });
     }
   }
+  if (habitData) events.push(...habitEvents(habitData));
   return events;
+}
+
+export interface HabitEventSource {
+  habits: readonly Habit[];
+  logs: readonly HabitLog[];
+  /** The days on screen, both included. Habits repeat forever, so only these are built. */
+  from: string;
+  to: string;
+}
+
+/**
+ * A habit appears on each day it is scheduled. A day with no check-in is an ordinary event, not an
+ * overdue one: a missed habit is never treated as a failed task. A times-a-week habit has no fixed
+ * days, so it appears on the days it was checked off.
+ */
+function habitEvents({ habits, logs, from, to }: HabitEventSource): CalendarEvent[] {
+  const status = new Map(logs.map((log) => [`${log.habitId}:${log.date}`, log.status]));
+  const events: CalendarEvent[] = [];
+  for (const habit of habits) {
+    if (habit.archived) continue;
+    for (let date = from; date <= to; date = addDays(date, 1)) {
+      const logged = status.get(`${habit.id}:${date}`);
+      const scheduled = isScheduled(habit, date);
+      if (logged === 'skipped') continue;
+      if (!scheduled && logged !== 'done') continue;
+      events.push({
+        id: `habit:${habit.id}:${date}`,
+        kind: 'habit',
+        date,
+        time: null,
+        title: habit.name,
+        taskId: null,
+        projectId: null,
+        milestoneId: null,
+        habitId: habit.id,
+        done: logged === 'done',
+        overdue: false,
+      });
+    }
+  }
+  return events;
+}
+
+/** The first and last day of the grid on screen. */
+export function visibleRange(view: CalendarView, anchor: string): { from: string; to: string } {
+  if (view === 'day') return { from: anchor, to: anchor };
+  if (view === 'week') {
+    const days = weekOf(anchor);
+    return { from: days[0] ?? anchor, to: days[6] ?? anchor };
+  }
+  const grid = monthGrid(anchor);
+  return { from: grid[0]?.[0] ?? anchor, to: grid[5]?.[6] ?? anchor };
 }
 
 export function compareEvents(a: CalendarEvent, b: CalendarEvent): number {

@@ -3,6 +3,7 @@ import { CommandPalette } from '../../features/search/CommandPalette';
 import { TaskEditor } from '../../features/tasks/TaskEditor';
 import { useShortcuts } from '../../lib/useShortcuts';
 import { useNavigation } from '../../stores/navigation';
+import { useHabits } from '../../stores/habits';
 import { useProjects } from '../../stores/projects';
 import { useReminders } from '../../stores/reminders';
 import { useTasks } from '../../stores/tasks';
@@ -19,6 +20,8 @@ export function AppShell() {
   useEffect(() => void loadTasks(), [loadTasks]);
   const loadProjects = useProjects((state) => state.load);
   useEffect(() => void loadProjects(), [loadProjects]);
+  const loadHabits = useHabits((state) => state.load);
+  useEffect(() => void loadHabits(), [loadHabits]);
   const loadReminders = useReminders((state) => state.load);
   const navigate = useNavigation((state) => state.navigate);
   useEffect(() => {

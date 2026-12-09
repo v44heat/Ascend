@@ -1,6 +1,13 @@
 import { app, ipcMain } from 'electron';
 import { z } from 'zod';
 import { IPC, type AppInfo, type IpcChannel } from '../../shared/ipc';
+import {
+  checkInSchema,
+  clearCheckInSchema,
+  habitArchiveSchema,
+  habitInputSchema,
+  habitUpdateSchema,
+} from '../../shared/habits';
 import { settingsPatchSchema, type Settings } from '../../shared/settings';
 import {
   categoryInputSchema,
@@ -30,6 +37,7 @@ import {
 } from '../../shared/projects';
 import { snoozeSchema } from '../../shared/reminders';
 import type { CategoryService } from '../services/category-service';
+import type { HabitService } from '../services/habit-service';
 import type { ProjectService } from '../services/project-service';
 import type { ReminderService } from '../services/reminder-service';
 import type { SettingsService } from '../services/settings-service';
@@ -48,6 +56,7 @@ export interface LinkActions {
 interface Dependencies {
   settings: SettingsService;
   projects: ProjectService;
+  habits: HabitService;
   links: LinkActions;
   tasks: TaskService;
   categories: CategoryService;
@@ -63,6 +72,7 @@ export function registerIpcHandlers(dependencies: Dependencies) {
   const {
     settings,
     projects,
+    habits,
     links,
     tasks,
     categories,
@@ -224,4 +234,16 @@ export function registerIpcHandlers(dependencies: Dependencies) {
     return { opened: true };
   });
   handle(IPC.linksChooseFile, noInput, () => links.chooseFile());
+
+  handle(IPC.habitsSnapshot, noInput, () => habits.snapshot());
+  handle(IPC.habitsCreate, habitInputSchema, (input) => habits.create(input));
+  handle(IPC.habitsUpdate, habitUpdateSchema, ({ id, input }) => habits.update(id, input));
+  handle(IPC.habitsSetArchived, habitArchiveSchema, ({ id, archived }) =>
+    habits.setArchived(id, archived),
+  );
+  handle(IPC.habitsDelete, idSchema, (id) => habits.delete(id));
+  handle(IPC.habitsCheckIn, checkInSchema, (input) => habits.checkIn(input));
+  handle(IPC.habitsClearCheckIn, clearCheckInSchema, ({ habitId, date }) =>
+    habits.clearCheckIn(habitId, date),
+  );
 }
