@@ -102,6 +102,26 @@ function Preferences() {
   return (
     <Card title="Preferences">
       <div className="divide-y divide-line">
+        <Row
+          title="Windows notifications"
+          detail="When off, reminders still appear in ASCEND but Windows shows nothing."
+        >
+          <Switch
+            label="Windows notifications"
+            checked={settings.notificationsEnabled}
+            onChange={(notificationsEnabled) => void update({ notificationsEnabled })}
+          />
+        </Row>
+        <Row
+          title="Show task names in notifications"
+          detail="Turn off to keep task titles private on screen."
+        >
+          <Switch
+            label="Show task names in notifications"
+            checked={settings.notificationDetails}
+            onChange={(notificationDetails) => void update({ notificationDetails })}
+          />
+        </Row>
         <Row title="Notification sound" detail="Play the Windows sound with each reminder.">
           <Switch
             label="Notification sound"

@@ -1,9 +1,22 @@
 import { join } from 'node:path';
-import { app, BrowserWindow, dialog, Menu, nativeTheme, powerMonitor } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  globalShortcut,
+  Menu,
+  nativeTheme,
+  powerMonitor,
+  screen,
+  shell,
+} from 'electron';
 import { EVENTS, type NavigationTarget } from '../shared/ipc';
-import type { Settings } from '../shared/settings';
+import { DEFAULT_SETTINGS, type Settings } from '../shared/settings';
+import { BackupService } from './backup/backup-service';
+import { applyPendingRestore } from './backup/pending-restore';
 import { BackgroundController } from './background';
 import { openDatabase, type Db } from './db/database';
+import { MIGRATIONS } from './db/migrations';
 import { electronNotifier } from './electron-notifier';
 import { registerIpcHandlers } from './ipc/register';
 import { createLinkActions } from './link-actions';
@@ -20,7 +33,9 @@ import { ReminderService } from './services/reminder-service';
 import { SettingsService } from './services/settings-service';
 import { TaskService } from './services/task-service';
 import { TrayController } from './tray';
+import { QuickAddShortcutController } from './shortcut';
 import { createMainWindow } from './window';
+import { fitWindowState, loadWindowState, saveWindowState, type WindowState } from './window-state';
 
 // Development-only overrides are ignored by packaged builds.
 const devServerUrl = app.isPackaged ? undefined : process.env['ASCEND_DEV_SERVER_URL'];
@@ -43,11 +58,50 @@ let mainWindow: BrowserWindow | null = null;
 let database: Db | null = null;
 let scheduler: ReminderScheduler | null = null;
 let background: BackgroundController | null = null;
+let currentSettings: () => Settings = () => DEFAULT_SETTINGS;
+
+const MIN_SIZE = { width: 940, height: 620 };
+
+function savedWindowState(): WindowState | null {
+  if (!currentSettings().rememberWindow) return null;
+  const areas = screen.getAllDisplays().map((display) => display.workArea);
+  return fitWindowState(loadWindowState(app.getPath('userData')), areas, MIN_SIZE);
+}
+
+/** Saves the window's place so the next start opens it where it was. */
+function trackWindowState(window: BrowserWindow) {
+  let timer: NodeJS.Timeout | undefined;
+  const save = () => {
+    if (window.isDestroyed() || !currentSettings().rememberWindow) return;
+    // A maximised or minimised window reports its restored bounds, which is what we want to keep.
+    const bounds = window.getNormalBounds();
+    saveWindowState(app.getPath('userData'), { ...bounds, maximized: window.isMaximized() });
+  };
+  const later = () => {
+    clearTimeout(timer);
+    timer = setTimeout(save, 400);
+  };
+  window.on('resize', later);
+  window.on('move', later);
+  window.on('maximize', later);
+  window.on('unmaximize', later);
+  window.on('close', () => {
+    clearTimeout(timer);
+    save();
+  });
+}
 
 function openMainWindow(showOnReady = true) {
-  const window = createMainWindow({ devServerUrl, isPackaged: app.isPackaged, showOnReady });
+  const window = createMainWindow({
+    devServerUrl,
+    isPackaged: app.isPackaged,
+    showOnReady,
+    restore: savedWindowState(),
+    alwaysOnTop: currentSettings().alwaysOnTop,
+  });
   mainWindow = window;
   background?.attach(window);
+  trackWindowState(window);
   window.on('closed', () => (mainWindow = null));
 }
 
@@ -74,11 +128,21 @@ function notifyWindow() {
 async function start() {
   await app.whenReady();
 
+  // A restore staged before the last shutdown replaces the database before it is opened.
+  const restored = applyPendingRestore(app.getPath('userData'), MIGRATIONS.length);
+  if (restored.problem) {
+    dialog.showErrorBox(
+      'Restore not applied',
+      `${restored.problem}\n\nASCEND will open your current data.`,
+    );
+  }
+
   const databasePath = join(app.getPath('userData'), 'ascend.db');
   database = openDatabase(databasePath);
   const settings = new SettingsService(new SettingsRepository(database));
   settings.importLegacyFile(join(app.getPath('userData'), 'settings.json'));
   nativeTheme.themeSource = settings.get().theme;
+  currentSettings = () => settings.get();
 
   if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
   denyWebPermissions();
@@ -93,6 +157,7 @@ async function start() {
   });
   background = new BackgroundController({
     getMode: () => settings.get().backgroundMode,
+    minimizeToTray: () => settings.get().minimizeToTray,
     setMode: (backgroundMode) => settings.update({ backgroundMode }),
     hasPendingReminders: () => reminders.hasPending(),
     showTray: () => tray.ensure(),
@@ -101,12 +166,30 @@ async function start() {
     service: reminders,
     notifier: electronNotifier,
     soundEnabled: () => settings.get().notificationSound,
+    notificationsEnabled: () => settings.get().notificationsEnabled,
+    showDetails: () => settings.get().notificationDetails,
     onFired: notifyWindow,
     onOpen: () => showMainWindow('reminders'),
   });
 
+  // A system-wide shortcut: open ASCEND on a new task from any other program.
+  const shortcut = new QuickAddShortcutController(globalShortcut, () => showMainWindow('new-task'));
+  app.on('will-quit', () => {
+    shortcut.dispose();
+    globalShortcut.unregisterAll();
+  });
+
+  const backup = new BackupService({
+    db: database,
+    userDataDir: app.getPath('userData'),
+    schemaVersion: MIGRATIONS.length,
+    appVersion: app.getVersion(),
+  });
+
   const applySettings = (next: Settings) => {
     nativeTheme.themeSource = next.theme;
+    shortcut.apply(next.quickAddShortcutEnabled, next.quickAddShortcut);
+    mainWindow?.setAlwaysOnTop(next.alwaysOnTop);
     if (next.backgroundMode === 'tray') tray.ensure();
     // Starting with Windows only applies to an installed copy, never to development runs.
     if (app.isPackaged && process.platform === 'win32') {
@@ -114,7 +197,48 @@ async function start() {
     }
   };
 
+  const showOpen = (options: Electron.OpenDialogOptions) =>
+    mainWindow ? dialog.showOpenDialog(mainWindow, options) : dialog.showOpenDialog(options);
+  const showSave = (options: Electron.SaveDialogOptions) =>
+    mainWindow ? dialog.showSaveDialog(mainWindow, options) : dialog.showSaveDialog(options);
+  const loginAvailable = app.isPackaged && process.platform === 'win32';
   registerIpcHandlers({
+    backup,
+    backupActions: {
+      chooseBackupFile: async () => {
+        const result = await showOpen({
+          title: 'Choose an ASCEND backup',
+          properties: ['openFile'],
+          filters: [{ name: 'ASCEND backup', extensions: ['db'] }],
+        });
+        return result.canceled ? null : (result.filePaths[0] ?? null);
+      },
+      chooseSavePath: async (defaultName) => {
+        const result = await showSave({
+          title: 'Save a copy',
+          defaultPath: join(app.getPath('documents'), defaultName),
+          filters: [
+            {
+              name: defaultName.endsWith('.json') ? 'JSON' : 'ASCEND backup',
+              extensions: [defaultName.endsWith('.json') ? 'json' : 'db'],
+            },
+          ],
+        });
+        return result.canceled ? null : (result.filePath ?? null);
+      },
+      showFolder: (path) => void shell.openPath(path),
+      restart: () => {
+        app.relaunch();
+        app.quit();
+      },
+    },
+    desktopStatus: () => ({
+      quickAddShortcut: shortcut.status.shortcut,
+      quickAddShortcutBlocked: shortcut.status.blocked,
+      trayActive: tray.isActive,
+      launchAtLoginAvailable: loginAvailable,
+      launchAtLoginEnabled: loginAvailable ? app.getLoginItemSettings().openAtLogin : false,
+    }),
     settings,
     projects: new ProjectService(database),
     habits: new HabitService(database),
@@ -129,6 +253,7 @@ async function start() {
     onRemindersAffected: () => scheduler?.reconcile(),
   });
 
+  applySettings(settings.get());
   const hidden = startedHidden;
   if (hidden || settings.get().backgroundMode === 'tray') tray.ensure();
   openMainWindow(!hidden);

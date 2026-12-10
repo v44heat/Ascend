@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
@@ -42,7 +42,9 @@ test('runs securely and keeps preferences across a restart', async () => {
       'activity',
       'analytics',
       'app',
+      'backup',
       'categories',
+      'desktop',
       'goals',
       'habits',
       'links',
@@ -319,6 +321,114 @@ test('reports real records on the analytics page and after a restart', async () 
     expect(errors).toEqual([]);
     await app.close();
   }
+});
+
+test('restores a backup at the next start and remembers the window position', async () => {
+  let app = await launch();
+  let page = await app.firstWindow();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+  const titles = () =>
+    page.evaluate(async () => {
+      const api = (
+        globalThis as unknown as {
+          ascend: {
+            tasks: { list: () => Promise<{ data: { tasks: { title: string }[] } }> };
+          };
+        }
+      ).ascend;
+      return (await api.tasks.list()).data.tasks.map((task) => task.title);
+    });
+  const create = (title: string) =>
+    page.evaluate(async (name) => {
+      const api = (
+        globalThis as unknown as {
+          ascend: { tasks: { create: (input: unknown) => Promise<unknown> } };
+        }
+      ).ascend;
+      await api.tasks.create({
+        title: name,
+        description: '',
+        categoryId: null,
+        projectId: null,
+        priority: 'medium',
+        status: 'pending',
+        startDate: null,
+        dueDate: null,
+        dueTime: null,
+        recurrence: null,
+        subtasks: [],
+      });
+    }, title);
+
+  await create('Before the backup');
+  const backup = await page.evaluate(async () => {
+    const api = (
+      globalThis as unknown as {
+        ascend: { backup: { create: () => Promise<{ ok: boolean; data: { name: string } }> } };
+      }
+    ).ascend;
+    return api.backup.create();
+  });
+  expect(backup.ok).toBe(true);
+  await create('After the backup');
+  expect(await titles()).toEqual(expect.arrayContaining(['Before the backup', 'After the backup']));
+
+  const health = await page.evaluate(async () => {
+    const api = (
+      globalThis as unknown as {
+        ascend: { backup: { checkIntegrity: () => Promise<{ data: { ok: boolean } }> } };
+      }
+    ).ascend;
+    return (await api.backup.checkIntegrity()).data.ok;
+  });
+  expect(health).toBe(true);
+
+  // Move and resize the window, then wait for the position to be saved.
+  await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0]?.setBounds({ x: 60, y: 50, width: 1000, height: 700 }),
+  );
+  await page.waitForTimeout(900);
+  await app.close();
+
+  // Stage the backup exactly as the app does, then start again.
+  const file = readdirSync(join(userData, 'backups')).find((name) =>
+    name.startsWith('ascend-backup-'),
+  );
+  expect(file).toBeTruthy();
+  copyFileSync(join(userData, 'backups', file!), join(userData, 'restore-pending.db'));
+
+  app = await launch();
+  page = await app.firstWindow();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  const restored = await titles();
+  expect(restored).toContain('Before the backup');
+  expect(restored).not.toContain('After the backup');
+  expect(readdirSync(userData)).not.toContain('restore-pending.db');
+
+  const bounds = await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0]?.getBounds(),
+  );
+  expect(bounds).toMatchObject({ width: 1000, height: 700 });
+  await app.close();
+});
+
+test('shows a real Backup & Restore page', async () => {
+  const app = await launch();
+  const page = await app.firstWindow();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('button', { name: 'Backup & Restore' })
+    .click();
+  await expect(page.getByRole('list', { name: 'Backups' })).toBeVisible();
+  await page.getByRole('button', { name: /Create backup/ }).click();
+  await expect(
+    page.getByRole('list', { name: 'Backups' }).getByRole('listitem').first(),
+  ).toBeVisible();
+  await page.getByRole('button', { name: /Check integrity now/ }).click();
+  await expect(page.getByText(/No problems found/)).toBeVisible();
+  await app.close();
 });
 
 test('fires a reminder from the background after the window is closed', async () => {

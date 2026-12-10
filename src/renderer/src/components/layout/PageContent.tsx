@@ -1,7 +1,7 @@
 import { AnalyticsPage } from '../../features/analytics/AnalyticsPage';
 import { CalendarPage } from '../../features/calendar/CalendarPage';
 import { AboutPage } from '../../features/about/AboutPage';
-import { ModulePage } from '../../features/modules/ModulePage';
+import { BackupPage } from '../../features/backup/BackupPage';
 import { HabitsPage } from '../../features/habits/HabitsPage';
 import { OverviewPage } from '../../features/overview/OverviewPage';
 import { ProjectsPage } from '../../features/projects/ProjectsPage';
@@ -30,7 +30,7 @@ export function PageContent({ page }: { page: PageId }) {
       return <SettingsPage />;
     case 'about':
       return <AboutPage />;
-    default:
-      return <ModulePage id={page} />;
+    case 'backup':
+      return <BackupPage />;
   }
 }

@@ -271,6 +271,8 @@ describe('the scheduler', () => {
   let supported: boolean;
   let timers: { run: () => void; delay: number }[];
   let sound: boolean;
+  let enabled: boolean;
+  let details: boolean;
   let opened: number;
   let fired: number;
   let scheduler: ReminderScheduler;
@@ -288,12 +290,16 @@ describe('the scheduler', () => {
     timers = [];
     supported = true;
     sound = true;
+    enabled = true;
+    details = true;
     opened = 0;
     fired = 0;
     scheduler = new ReminderScheduler({
       service: reminders,
       notifier,
       soundEnabled: () => sound,
+      notificationsEnabled: () => enabled,
+      showDetails: () => details,
       onFired: () => (fired += 1),
       onOpen: () => (opened += 1),
       now: () => clock,
@@ -317,6 +323,26 @@ describe('the scheduler', () => {
     clock = new Date(clock.getTime() + 60_000 - 1_000);
     scheduler.reconcile();
     expect(timers.at(-1)?.delay).toBeLessThanOrEqual(30_000);
+  });
+
+  it('shows nothing in Windows when notifications are off, but still records the reminder', () => {
+    enabled = false;
+    tasks.create(tomorrowTask([offset(60)]));
+    scheduler.start();
+    clock = at(11, 9);
+    timers.at(-1)?.run();
+    expect(shown).toEqual([]);
+    expect(fired).toBe(1);
+    expect(reminders.hasPending()).toBe(false);
+  });
+
+  it('keeps task names out of notifications when details are hidden', () => {
+    details = false;
+    tasks.create(tomorrowTask([offset(60)]));
+    scheduler.start();
+    clock = at(11, 9);
+    timers.at(-1)?.run();
+    expect(shown).toEqual([{ title: 'ASCEND', body: 'A reminder is due.', silent: false }]);
   });
 
   it('shows a notification when a reminder comes due', () => {

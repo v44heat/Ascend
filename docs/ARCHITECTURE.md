@@ -202,6 +202,46 @@ projects snapshot, as a third layer.
   (weeks start on Monday). Charts (`features/analytics/Charts.tsx`, Recharts) take their colours
   from the theme variables, and each chart has a "Show the numbers" table with the same data.
 
+## Desktop integration
+
+- **Settings** (all in the `settings` table, validated by one strict Zod schema; a bad stored value
+  falls back to its default on its own). Phase 7 adds accent colour, time and date format,
+  notification switches, minimise to tray, remember window, keep on top, and the quick-add shortcut.
+- **Global shortcut** (`main/shortcut.ts`). `QuickAddShortcutController` registers one of four
+  offered combinations through an injected registry. If another program already holds it, the
+  controller reports `blocked` and Settings says so, instead of pretending it works. Pressing it
+  shows the window and sends the `new-task` navigation target, which opens the task editor.
+- **Tray and minimise** (`background.ts`, `tray.ts`). Closing and minimising are separate choices.
+  Minimising to the tray hides the window and creates the tray icon.
+- **Window memory** (`window-state.ts`). Bounds and maximised state are saved to
+  `window-state.json` (debounced) and restored only if enough of the window is still on a connected
+  screen. A write failure is logged and never interrupts the app.
+- **Notifications.** With Windows notifications off, the scheduler still records and shows the
+  reminder in ASCEND and only skips the system notification. With task names hidden, a generic
+  message is shown.
+- **Accent and formats.** Accent is a `data-accent` attribute on `<html>` that overrides the theme
+  variables for light and dark. Date and time formats are held in one module and read by the shared
+  formatters; the settings store updates it before React draws.
+
+## Backup and restore
+
+- **Backups** (`main/backup/`). `VACUUM INTO` writes a consistent copy while the app runs, into
+  `backups/ascend-backup-YYYYMMDD-HHMMSS.db`. A backup counts as made only after it has been opened
+  and checked (`inspectBackup`).
+- **Checking a file.** A candidate is copied to a temporary folder and opened read-only there, so
+  checking never changes it. It must be a SQLite file, pass `quick_check`, contain the core tables,
+  and not come from a newer schema. An older file is accepted and upgraded by the normal migrations
+  after restoring.
+- **Restoring never edits the open database.** `stageRestore` validates the file, saves a
+  `before-restore` safety backup of the current data, and copies the file to `restore-pending.db`.
+  The app then restarts. At startup, before the database opens, `applyPendingRestore` validates it
+  again, keeps the old file as `ascend.db.replaced`, removes the old write-ahead log, and renames
+  the staged file into place. If anything fails the current data stays and the person is told.
+- **Paths.** The interface never supplies a free path to restore. Only files in the backup folder
+  or files picked in a main-process dialog this session are accepted.
+- **Health.** The existing start-up `quick_check` stays. The page adds a full `integrity_check` and
+  `foreign_key_check`, and exports database information (size, schema version, row counts) as JSON.
+
 ## Design system
 
 Colours are CSS variables in `styles/index.css`, defined once for light and once for `.dark`, and

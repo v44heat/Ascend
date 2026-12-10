@@ -3,9 +3,8 @@
 An offline-first personal productivity and life management app for Windows. No account, no cloud
 service, no telemetry.
 
-**Status:** Phase 6 of 10. Tasks, a calendar, Windows reminders, goals and projects, habits and
-analytics work, stored in a local SQLite database. Backup and restore are not built yet; that page
-says which phase delivers them.
+**Status:** Phase 7 of 10. Tasks, a calendar, Windows reminders, goals and projects, habits,
+analytics, desktop integration and backup and restore work, stored in a local SQLite database.
 
 ## What works now
 
@@ -26,7 +25,11 @@ says which phase delivers them.
 - Analytics from your real records, over 7, 30 or 90 days, this year, all time or a custom range:
   weekly, monthly and daily completion, on-time rate, task status, project comparison and habit
   consistency, with what happened in the range kept apart from what is outstanding right now
-- Dark, light and system themes
+- Backup and restore: timestamped, validated backups, a safety copy before every restore, database
+  health checks and exportable database information
+- Desktop integration: minimise to the tray, start with Windows, a system-wide quick-add shortcut,
+  remembered window position, and notification choices (on or off, hide task names)
+- Dark, light and system themes, five accent colours, and 12 or 24-hour time and date formats
 
 ## Reminders and the PC being off
 
@@ -62,14 +65,15 @@ The Windows installer and application icon belong to Phase 10.
 
 ## Keyboard shortcuts
 
-| Keys       | Action                             |
-| ---------- | ---------------------------------- |
-| Ctrl K     | Search pages and actions           |
-| Ctrl N     | Add a task                         |
-| Ctrl Enter | Save the task being edited         |
-| Ctrl B     | Collapse or expand the sidebar     |
-| Ctrl 1 – 7 | Open a main page, in sidebar order |
-| Ctrl ,     | Open Settings                      |
+| Keys       | Action                                                                 |
+| ---------- | ---------------------------------------------------------------------- |
+| Ctrl K     | Search pages and actions                                               |
+| Ctrl N     | Add a task                                                             |
+| Ctrl Enter | Save the task being edited                                             |
+| Ctrl B     | Collapse or expand the sidebar                                         |
+| Ctrl 1 – 7 | Open a main page, in sidebar order                                     |
+| Ctrl ,     | Open Settings                                                          |
+| Ctrl Alt A | Add a task from any program (can be changed or turned off in Settings) |
 
 ## Data location
 
@@ -79,7 +83,7 @@ The Windows installer and application icon belong to Phase 10.
 | Packaged app                 | `%APPDATA%\ASCEND\ascend.db`     |
 
 While ASCEND is running, `ascend.db-wal` and `ascend.db-shm` sit beside the database. To copy your
-data by hand, close ASCEND first. Built-in backup and restore arrive in a later phase.
+data by hand, close ASCEND first. Use **Backup & Restore** in the app to make backups instead.
 
 ## Documentation
 

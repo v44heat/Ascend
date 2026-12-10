@@ -12,6 +12,14 @@ import type {
   MilestoneInput,
 } from './projects';
 import type { ReminderNotice, ReminderSnapshot } from './reminders';
+import type {
+  BackupCheck,
+  BackupInfo,
+  DatabaseInfo,
+  IntegrityReport,
+  RestoreStarted,
+  SavedFile,
+} from './backup';
 import type { Settings, SettingsPatch } from './settings';
 import type {
   ActivityEntry,
@@ -30,6 +38,18 @@ export const IPC = {
   settingsUpdate: 'settings:update',
   settingsReset: 'settings:reset',
   appGetInfo: 'app:get-info',
+  desktopStatus: 'desktop:status',
+  backupList: 'backup:list',
+  backupCreate: 'backup:create',
+  backupSaveCopy: 'backup:save-copy',
+  backupChoose: 'backup:choose',
+  backupInspect: 'backup:inspect',
+  backupDelete: 'backup:delete',
+  backupCheckIntegrity: 'backup:check-integrity',
+  backupInfo: 'backup:info',
+  backupExportInfo: 'backup:export-info',
+  backupRestore: 'backup:restore',
+  backupOpenFolder: 'backup:open-folder',
   tasksList: 'tasks:list',
   tasksCreate: 'tasks:create',
   tasksUpdate: 'tasks:update',
@@ -80,12 +100,24 @@ export const IPC = {
 export type IpcChannel = (typeof IPC)[keyof typeof IPC];
 
 /** Messages the main process pushes to the window. They carry no data the window must trust. */
+/** What the main process currently manages for the desktop, so Settings can show the truth. */
+export interface DesktopStatus {
+  /** The shortcut that is registered right now, or null. */
+  quickAddShortcut: string | null;
+  /** True when the shortcut is switched on but Windows or another program already uses it. */
+  quickAddShortcutBlocked: boolean;
+  trayActive: boolean;
+  /** Starting with Windows only works in an installed copy, not in development. */
+  launchAtLoginAvailable: boolean;
+  launchAtLoginEnabled: boolean;
+}
+
 export const EVENTS = {
   remindersChanged: 'events:reminders-changed',
   navigate: 'events:navigate',
 } as const;
 
-export const NAVIGATION_TARGETS = ['reminders'] as const;
+export const NAVIGATION_TARGETS = ['reminders', 'new-task'] as const;
 export type NavigationTarget = (typeof NAVIGATION_TARGETS)[number];
 
 export type IpcErrorCode = 'INVALID_REQUEST' | 'FORBIDDEN' | 'NOT_FOUND' | 'CONFLICT' | 'INTERNAL';
@@ -113,6 +145,26 @@ export interface AscendApi {
     get: () => Promise<IpcResult<Settings>>;
     update: (patch: SettingsPatch) => Promise<IpcResult<Settings>>;
     reset: () => Promise<IpcResult<Settings>>;
+  };
+  desktop: {
+    status: () => Promise<IpcResult<DesktopStatus>>;
+  };
+  backup: {
+    list: () => Promise<IpcResult<BackupInfo[]>>;
+    /** Makes a backup in ASCEND's backup folder. */
+    create: () => Promise<IpcResult<BackupInfo>>;
+    /** Asks where to save a copy, then saves it. The result is null if the person cancels. */
+    saveCopy: () => Promise<IpcResult<SavedFile>>;
+    /** Asks the person to pick a backup file, then checks it. Null if they cancel. */
+    choose: () => Promise<IpcResult<BackupCheck | null>>;
+    inspect: (path: string) => Promise<IpcResult<BackupCheck>>;
+    delete: (path: string) => Promise<IpcResult<null>>;
+    checkIntegrity: () => Promise<IpcResult<IntegrityReport>>;
+    info: () => Promise<IpcResult<DatabaseInfo>>;
+    exportInfo: () => Promise<IpcResult<SavedFile>>;
+    /** Stages a restore and restarts ASCEND to apply it. */
+    restore: (path: string) => Promise<IpcResult<RestoreStarted>>;
+    openFolder: () => Promise<IpcResult<null>>;
   };
   app: {
     getInfo: () => Promise<IpcResult<AppInfo>>;

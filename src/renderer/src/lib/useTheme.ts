@@ -14,4 +14,9 @@ export function useTheme() {
     query.addEventListener('change', apply);
     return () => query.removeEventListener('change', apply);
   }, [preference]);
+
+  const accent = useSettings((state) => state.settings.accentColor);
+  useEffect(() => {
+    document.documentElement.dataset['accent'] = accent;
+  }, [accent]);
 }

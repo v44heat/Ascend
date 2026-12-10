@@ -3,6 +3,8 @@ import { CommandPalette } from '../../features/search/CommandPalette';
 import { TaskEditor } from '../../features/tasks/TaskEditor';
 import { useShortcuts } from '../../lib/useShortcuts';
 import { useNavigation } from '../../stores/navigation';
+import { useSettings } from '../../stores/settings';
+import { useTaskView } from '../../stores/taskView';
 import { useHabits } from '../../stores/habits';
 import { useProjects } from '../../stores/projects';
 import { useReminders } from '../../stores/reminders';
@@ -24,6 +26,10 @@ export function AppShell() {
   useEffect(() => void loadHabits(), [loadHabits]);
   const loadReminders = useReminders((state) => state.load);
   const navigate = useNavigation((state) => state.navigate);
+  const openEditor = useTaskView((state) => state.openEditor);
+  const formats = useSettings(
+    (state) => `${state.settings.timeFormat}-${state.settings.dateFormat}`,
+  );
   useEffect(() => {
     void loadReminders();
     // The background process reports reminders that fired, and notification clicks.
@@ -33,12 +39,14 @@ export function AppShell() {
     });
     const offNavigate = window.ascend.app.onNavigate((target) => {
       if (target === 'reminders') navigate('reminders');
+      // The system-wide shortcut opens ASCEND straight into a new task.
+      if (target === 'new-task') openEditor(null);
     });
     return () => {
       offChanged();
       offNavigate();
     };
-  }, [loadReminders, loadTasks, navigate]);
+  }, [loadReminders, loadTasks, navigate, openEditor]);
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -46,7 +54,7 @@ export function AppShell() {
       <div className="flex min-w-0 flex-1 flex-col">
         <Header onSearch={toggleSearch} />
         {/* Keyed by page so each page starts at the top and fades in. */}
-        <main key={page} className="min-h-0 flex-1 overflow-y-auto">
+        <main key={`${page}-${formats}`} className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-6xl p-6 page-enter">
             <PageContent page={page} />
           </div>

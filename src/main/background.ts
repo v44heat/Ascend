@@ -3,6 +3,7 @@ import type { Settings } from '../shared/settings';
 
 interface Options {
   getMode: () => Settings['backgroundMode'];
+  minimizeToTray: () => boolean;
   setMode: (mode: 'tray' | 'quit') => void;
   hasPendingReminders: () => boolean;
   showTray: () => void;
@@ -21,6 +22,12 @@ export class BackgroundController {
   }
 
   attach(window: BrowserWindow) {
+    // Minimising to the tray hides the window so it leaves the taskbar. The tray icon restores it.
+    (window as NodeJS.EventEmitter).on('minimize', (event: Electron.Event) => {
+      if (this.quitting || !this.options.minimizeToTray()) return;
+      event.preventDefault();
+      this.hide(window);
+    });
     window.on('close', (event) => {
       if (this.quitting) return;
       const mode = this.options.getMode();
