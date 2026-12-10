@@ -1,3 +1,4 @@
+import { AnalyticsPage } from '../../features/analytics/AnalyticsPage';
 import { CalendarPage } from '../../features/calendar/CalendarPage';
 import { AboutPage } from '../../features/about/AboutPage';
 import { ModulePage } from '../../features/modules/ModulePage';
@@ -21,6 +22,8 @@ export function PageContent({ page }: { page: PageId }) {
       return <HabitsPage />;
     case 'projects':
       return <ProjectsPage />;
+    case 'analytics':
+      return <AnalyticsPage />;
     case 'reminders':
       return <RemindersPage />;
     case 'settings':

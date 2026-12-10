@@ -1,6 +1,7 @@
 import { app, ipcMain } from 'electron';
 import { z } from 'zod';
 import { IPC, type AppInfo, type IpcChannel } from '../../shared/ipc';
+import { analyticsRangeSchema } from '../../shared/analytics';
 import {
   checkInSchema,
   clearCheckInSchema,
@@ -37,6 +38,7 @@ import {
 } from '../../shared/projects';
 import { snoozeSchema } from '../../shared/reminders';
 import type { CategoryService } from '../services/category-service';
+import type { AnalyticsService } from '../services/analytics-service';
 import type { HabitService } from '../services/habit-service';
 import type { ProjectService } from '../services/project-service';
 import type { ReminderService } from '../services/reminder-service';
@@ -57,6 +59,7 @@ interface Dependencies {
   settings: SettingsService;
   projects: ProjectService;
   habits: HabitService;
+  analytics: AnalyticsService;
   links: LinkActions;
   tasks: TaskService;
   categories: CategoryService;
@@ -73,6 +76,7 @@ export function registerIpcHandlers(dependencies: Dependencies) {
     settings,
     projects,
     habits,
+    analytics,
     links,
     tasks,
     categories,
@@ -235,6 +239,7 @@ export function registerIpcHandlers(dependencies: Dependencies) {
   });
   handle(IPC.linksChooseFile, noInput, () => links.chooseFile());
 
+  handle(IPC.analyticsReport, analyticsRangeSchema, (range) => analytics.report(range));
   handle(IPC.habitsSnapshot, noInput, () => habits.snapshot());
   handle(IPC.habitsCreate, habitInputSchema, (input) => habits.create(input));
   handle(IPC.habitsUpdate, habitUpdateSchema, ({ id, input }) => habits.update(id, input));

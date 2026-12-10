@@ -1,3 +1,4 @@
+import type { AnalyticsRange, AnalyticsReport } from './analytics';
 import type { CheckInInput, Habit, HabitInput, HabitsSnapshot } from './habits';
 import type {
   Goal,
@@ -66,6 +67,7 @@ export const IPC = {
   templatesUse: 'templates:use',
   linksOpen: 'links:open',
   linksChooseFile: 'links:choose-file',
+  analyticsReport: 'analytics:report',
   habitsSnapshot: 'habits:snapshot',
   habitsCreate: 'habits:create',
   habitsUpdate: 'habits:update',
@@ -184,6 +186,9 @@ export interface AscendApi {
     open: (id: string) => Promise<IpcResult<OpenLinkResult>>;
     /** Lets the person pick a file. The path is returned; nothing is read or opened. */
     chooseFile: () => Promise<IpcResult<string | null>>;
+  };
+  analytics: {
+    report: (range: AnalyticsRange) => Promise<IpcResult<AnalyticsReport>>;
   };
   habits: {
     snapshot: () => Promise<IpcResult<HabitsSnapshot>>;

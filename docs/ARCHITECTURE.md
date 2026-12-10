@@ -181,6 +181,27 @@ projects snapshot, as a third layer.
 - **Calendar.** Habit days are built only for the days on screen (`visibleRange`), because a habit
   repeats forever. A times-a-week habit appears on the days it was done.
 
+## Analytics
+
+- **Read-only, no migration.** `AnalyticsService.report({ from, to })` only reads. It composes
+  `AnalyticsRepository` (task history), `ProjectService` (progress) and `HabitService` (check-ins)
+  and returns one `AnalyticsReport`. Nothing is cached or stored, so a number can never drift from
+  the records behind it.
+- **History and "right now" are separate.** The range decides `daily`, `totals`, the habit rates
+  and the milestones completed. `outstanding` (open, overdue, due today), `statuses` and the
+  project comparison are the position at this moment and ignore the range. The page labels the two
+  groups separately.
+- **What counts.** A completion is a `task_completions` row that has not been reverted, on its
+  local day. It is on time when that day is on or before the due date. Tasks with no due date are
+  counted as completed but are neither on time nor late. History includes tasks that were later
+  deleted; current views exclude them.
+- **Range rules.** `to` is limited to today. `from: null` means the first record, falling back to
+  the last 30 days, and the span is capped at 3660 days. The shared Zod schema
+  (`shared/analytics.ts`) validates the range in the interface and again in the main process.
+- **Aggregation.** `byWeek`, `byMonth` and `onTimeRate` are pure functions in `shared/analytics.ts`
+  (weeks start on Monday). Charts (`features/analytics/Charts.tsx`, Recharts) take their colours
+  from the theme variables, and each chart has a "Show the numbers" table with the same data.
+
 ## Design system
 
 Colours are CSS variables in `styles/index.css`, defined once for light and once for `.dark`, and

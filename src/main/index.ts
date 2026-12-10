@@ -12,6 +12,7 @@ import { denyWebPermissions, disableSpellCheckerDownloads, hardenApplication } f
 import { CategoryRepository } from './repositories/category-repository';
 import { SettingsRepository } from './repositories/settings-repository';
 import { CategoryService } from './services/category-service';
+import { AnalyticsService } from './services/analytics-service';
 import { HabitService } from './services/habit-service';
 import { ProjectService } from './services/project-service';
 import { ReminderScheduler } from './services/reminder-scheduler';
@@ -117,6 +118,7 @@ async function start() {
     settings,
     projects: new ProjectService(database),
     habits: new HabitService(database),
+    analytics: new AnalyticsService(database),
     links: createLinkActions(() => mainWindow),
     tasks: new TaskService(database),
     categories: new CategoryService(new CategoryRepository(database)),

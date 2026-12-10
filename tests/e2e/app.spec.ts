@@ -40,6 +40,7 @@ test('runs securely and keeps preferences across a restart', async () => {
     process: 'undefined',
     bridge: [
       'activity',
+      'analytics',
       'app',
       'categories',
       'goals',
@@ -239,6 +240,85 @@ test('keeps habits and check-ins across a restart', async () => {
     page.getByRole('button', { name: 'Undo today’s check-in for Evening walk' }),
   ).toBeVisible();
   await app.close();
+});
+
+test('reports real records on the analytics page and after a restart', async () => {
+  let app = await launch();
+  let page = await app.firstWindow();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+  // The profile is shared with earlier tests, so compare with what was already there.
+  const before = await page.evaluate(async () => {
+    type Result<T> = { ok: boolean; data: T };
+    const api = (
+      globalThis as unknown as {
+        ascend: {
+          analytics: {
+            report: (
+              range: unknown,
+            ) => Promise<
+              Result<{ totals: { completed: number }; outstanding: { overdue: number } }>
+            >;
+          };
+          tasks: {
+            create: (input: unknown) => Promise<Result<{ id: string }>>;
+            setStatus: (id: string, status: string) => Promise<Result<unknown>>;
+          };
+        };
+      }
+    ).ascend;
+    const input = (title: string, dueDate: string | null) => ({
+      title,
+      description: '',
+      categoryId: null,
+      projectId: null,
+      priority: 'medium',
+      status: 'pending',
+      startDate: null,
+      dueDate,
+      dueTime: null,
+      recurrence: null,
+      subtasks: [],
+    });
+    const pad = (value: number) => String(value).padStart(2, '0');
+    const now = new Date();
+    const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const first = await api.analytics.report({ from: null, to: today });
+    const finished = await api.tasks.create(input('Analytics finished', null));
+    await api.tasks.setStatus(finished.data.id, 'completed');
+    await api.tasks.create(input('Analytics overdue', '2000-01-01'));
+    return { completed: first.data.totals.completed, overdue: first.data.outstanding.overdue };
+  });
+  await app.close();
+
+  for (let launchNumber = 0; launchNumber < 2; launchNumber += 1) {
+    app = await launch();
+    page = await app.firstWindow();
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page
+      .getByRole('navigation', { name: 'Main' })
+      .getByRole('button', { name: 'Analytics' })
+      .click();
+    const range = page.getByRole('region', { name: 'In the selected range' });
+    await expect(
+      range.getByText('Tasks completed').locator('xpath=following-sibling::dd'),
+    ).toHaveText(String(before.completed + 1));
+    const now = page.getByRole('region', { name: 'Right now' });
+    await expect(now.getByText('Overdue').locator('xpath=following-sibling::dd')).toHaveText(
+      String(before.overdue + 1),
+    );
+    // Recharts draws real SVG in the packaged renderer.
+    await expect(page.locator('.recharts-surface').first()).toBeVisible();
+    await page.getByRole('radio', { name: 'All time' }).click();
+    await expect(
+      range.getByText('Tasks completed').locator('xpath=following-sibling::dd'),
+    ).toHaveText(String(before.completed + 1));
+    expect(errors).toEqual([]);
+    await app.close();
+  }
 });
 
 test('fires a reminder from the background after the window is closed', async () => {
