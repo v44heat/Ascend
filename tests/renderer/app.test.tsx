@@ -4,6 +4,11 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { BackupService } from '../../src/main/backup/backup-service';
+import { MIGRATIONS } from '../../src/main/db/migrations';
 import { openDatabase, type Db } from '../../src/main/db/database';
 import { createHandler } from '../../src/main/ipc/create-handler';
 import { CategoryRepository } from '../../src/main/repositories/category-repository';
@@ -69,6 +74,10 @@ let reminderService: ReminderService;
 let projectService: ProjectService;
 let habitService: HabitService;
 let analyticsService: AnalyticsService;
+let backupService: BackupService;
+let backupDir: string;
+/** What the file dialog "returns" next, and how often the app was asked to restart. */
+const backupDialog: { choice: string | null; restarts: number } = { choice: null, restarts: 0 };
 const openedLinks: string[] = [];
 
 /** The task side of the bridge runs the real validation, services and an in-memory database. */
@@ -79,6 +88,13 @@ function createTaskBridge() {
   projectService = new ProjectService(db);
   habitService = new HabitService(db);
   analyticsService = new AnalyticsService(db);
+  backupDir = mkdtempSync(join(tmpdir(), 'ascend-ui-'));
+  backupService = new BackupService({
+    db,
+    userDataDir: backupDir,
+    schemaVersion: MIGRATIONS.length,
+    appVersion: '0.7.0',
+  });
   const categories = new CategoryService(new CategoryRepository(db));
   const call = <S extends z.ZodType, R>(schema: S, run: (input: z.output<S>) => R) => {
     const handler = createHandler({ schema, isTrustedSender: () => true, run });
@@ -228,6 +244,16 @@ function createTaskBridge() {
 function createBridge() {
   let stored: Settings = { ...DEFAULT_SETTINGS };
   const ok = <T,>(data: T) => Promise.resolve({ ok: true as const, data });
+  const attempt = <T,>(run: () => T) => {
+    try {
+      return ok(run());
+    } catch (error) {
+      return Promise.resolve({
+        ok: false as const,
+        error: { code: 'CONFLICT' as const, message: error instanceof Error ? error.message : '' },
+      });
+    }
+  };
   return {
     ...createTaskBridge(),
     analytics: {
@@ -237,6 +263,39 @@ function createBridge() {
           isTrustedSender: () => true,
           run: (input) => analyticsService.report(input),
         })('test', range),
+    },
+    desktop: {
+      status: () =>
+        ok({
+          quickAddShortcut: 'Ctrl+Alt+A',
+          quickAddShortcutBlocked: false,
+          trayActive: false,
+          launchAtLoginAvailable: false,
+          launchAtLoginEnabled: false,
+        }),
+    },
+    backup: {
+      list: () => attempt(() => backupService.list()),
+      create: () => attempt(() => backupService.create()),
+      saveCopy: () => ok(null),
+      choose: () =>
+        attempt(() => (backupDialog.choice ? backupService.inspect(backupDialog.choice) : null)),
+      inspect: (path: string) => attempt(() => backupService.inspect(path)),
+      delete: (path: string) =>
+        attempt(() => {
+          backupService.delete(path);
+          return null;
+        }),
+      checkIntegrity: () => attempt(() => backupService.checkIntegrity()),
+      info: () => attempt(() => backupService.info(join(backupDir, 'ascend.db'))),
+      exportInfo: () => ok(null),
+      restore: (path: string) =>
+        attempt(() => {
+          const started = backupService.stageRestore(path);
+          backupDialog.restarts += 1;
+          return started;
+        }),
+      openFolder: () => ok(null),
     },
     platform: 'win32',
     settings: {
@@ -304,6 +363,9 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   db.close();
+  rmSync(backupDir, { recursive: true, force: true });
+  backupDialog.choice = null;
+  backupDialog.restarts = 0;
 });
 
 async function start() {
@@ -1133,6 +1195,106 @@ describe('tasks', () => {
       expect(await screen.findByText('No projects to compare')).toBeInTheDocument();
       expect(screen.getByText('No habits to report')).toBeInTheDocument();
       expect(screen.getByText('There are no tasks yet.')).toBeInTheDocument();
+    });
+  });
+
+  describe('backup and restore', () => {
+    const openBackup = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(
+        within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', {
+          name: 'Backup & Restore',
+        }),
+      );
+    };
+
+    it('creates a backup and lists it', async () => {
+      service.create(taskInput({ title: 'Precious' }));
+      const user = await start();
+      await openBackup(user);
+      expect(await screen.findByText('No backups yet')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /Create backup/ }));
+      const list = await screen.findByRole('list', { name: 'Backups' });
+      expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+      expect(within(list).getByText(/ascend-backup-/)).toBeInTheDocument();
+    });
+
+    it('asks for confirmation, saves a safety copy and restarts when restoring', async () => {
+      service.create(taskInput({ title: 'Precious' }));
+      const user = await start();
+      await openBackup(user);
+      await user.click(await screen.findByRole('button', { name: /Create backup/ }));
+      await user.click(await screen.findByRole('button', { name: /Restore…/ }));
+      const dialog = await screen.findByRole('dialog', { name: 'Restore this backup?' });
+      expect(
+        within(dialog).getByText(/copy of your current data is saved first/),
+      ).toBeInTheDocument();
+      // Cancelling changes nothing.
+      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      expect(backupDialog.restarts).toBe(0);
+      await user.click(screen.getByRole('button', { name: /Restore…/ }));
+      await user.click(await screen.findByRole('button', { name: 'Restore and restart' }));
+      expect(await screen.findByText('Restoring your backup')).toBeInTheDocument();
+      expect(backupDialog.restarts).toBe(1);
+      expect(backupService.list().some((backup) => backup.kind === 'before-restore')).toBe(true);
+    });
+
+    it('explains why a chosen file cannot be restored', async () => {
+      const bad = join(backupDir, 'not-a-backup.db');
+      writeFileSync(bad, 'plain text');
+      backupDialog.choice = bad;
+      const user = await start();
+      await openBackup(user);
+      await user.click(await screen.findByRole('button', { name: /Choose a backup file/ }));
+      const result = await screen.findByRole('group', { name: 'Chosen file' });
+      expect(within(result).getByRole('alert')).toHaveTextContent(/not a database/);
+      expect(within(result).queryByRole('button', { name: /Restore/ })).toBeNull();
+    });
+
+    it('reports a healthy database and shows its record counts', async () => {
+      service.create(taskInput({ title: 'One' }));
+      const user = await start();
+      await openBackup(user);
+      await user.click(await screen.findByRole('button', { name: /Check integrity now/ }));
+      expect(await screen.findByText(/No problems found/)).toBeInTheDocument();
+      expect(screen.getByText('Tasks').nextSibling).toHaveTextContent('1');
+    });
+  });
+
+  describe('desktop settings', () => {
+    it('saves the accent colour and applies it to the page', async () => {
+      const user = await start();
+      await user.click(
+        within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', {
+          name: 'Settings',
+        }),
+      );
+      await user.click(await screen.findByRole('radio', { name: 'Teal' }));
+      expect(document.documentElement.dataset['accent']).toBe('teal');
+      expect(bridge.settings.update).toHaveBeenCalledWith({ accentColor: 'teal' });
+    });
+
+    it('applies the 24-hour clock', async () => {
+      const user = await start();
+      await user.click(
+        within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', {
+          name: 'Settings',
+        }),
+      );
+      await user.selectOptions(await screen.findByLabelText('Time format'), '24h');
+      expect(bridge.settings.update).toHaveBeenCalledWith({ timeFormat: '24h' });
+    });
+
+    it('turns the global shortcut off and reports the saved setting', async () => {
+      const user = await start();
+      await user.click(
+        within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', {
+          name: 'Settings',
+        }),
+      );
+      const toggle = await screen.findByRole('switch', { name: 'Quick add from anywhere' });
+      await user.click(toggle);
+      expect(bridge.settings.update).toHaveBeenCalledWith({ quickAddShortcutEnabled: false });
+      expect(screen.getByLabelText('Quick add shortcut')).toBeDisabled();
     });
   });
 });

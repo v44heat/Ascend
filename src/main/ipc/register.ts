@@ -1,7 +1,8 @@
 import { app, ipcMain } from 'electron';
 import { z } from 'zod';
-import { IPC, type AppInfo, type IpcChannel } from '../../shared/ipc';
+import { IPC, type AppInfo, type DesktopStatus, type IpcChannel } from '../../shared/ipc';
 import { analyticsRangeSchema } from '../../shared/analytics';
+import { backupPathSchema } from '../../shared/backup';
 import {
   checkInSchema,
   clearCheckInSchema,
@@ -37,6 +38,7 @@ import {
   type OpenLinkResult,
 } from '../../shared/projects';
 import { snoozeSchema } from '../../shared/reminders';
+import type { BackupService } from '../backup/backup-service';
 import type { CategoryService } from '../services/category-service';
 import type { AnalyticsService } from '../services/analytics-service';
 import type { HabitService } from '../services/habit-service';
@@ -55,7 +57,21 @@ export interface LinkActions {
   chooseFile: () => Promise<string | null>;
 }
 
+/** What the main process may do with files and windows for backups. Injected so tests open nothing. */
+export interface BackupActions {
+  /** Asks the person to pick a backup file. Null when they cancel. */
+  chooseBackupFile: () => Promise<string | null>;
+  /** Asks where to save a file. Null when they cancel. */
+  chooseSavePath: (defaultName: string) => Promise<string | null>;
+  showFolder: (path: string) => void;
+  /** Restarts the application so a staged restore is applied. */
+  restart: () => void;
+}
+
 interface Dependencies {
+  backup: BackupService;
+  backupActions: BackupActions;
+  desktopStatus: () => DesktopStatus;
   settings: SettingsService;
   projects: ProjectService;
   habits: HabitService;
@@ -73,6 +89,9 @@ interface Dependencies {
 
 export function registerIpcHandlers(dependencies: Dependencies) {
   const {
+    backup,
+    backupActions,
+    desktopStatus,
     settings,
     projects,
     habits,
@@ -108,6 +127,55 @@ export function registerIpcHandlers(dependencies: Dependencies) {
   handle(IPC.settingsGet, noInput, () => settings.get());
   handle(IPC.settingsUpdate, settingsPatchSchema, (patch) => changed(settings.update(patch)));
   handle(IPC.settingsReset, noInput, () => changed(settings.reset()));
+  handle(IPC.desktopStatus, noInput, () => desktopStatus());
+
+  // Files the person picked in a dialog this session. Only these and the backup folder can be restored.
+  const chosenFiles = new Set<string>();
+  const restorable = (path: string) => backup.isInFolder(path) || chosenFiles.has(path);
+  const stamp = (date: Date) => date.toISOString().slice(0, 10);
+
+  handle(IPC.backupList, noInput, () => backup.list());
+  handle(IPC.backupCreate, noInput, () => backup.create());
+  handle(IPC.backupSaveCopy, noInput, async () => {
+    const path = await backupActions.chooseSavePath(`ascend-backup-${stamp(new Date())}.db`);
+    return path ? backup.saveCopyTo(path) : null;
+  });
+  handle(IPC.backupChoose, noInput, async () => {
+    const path = await backupActions.chooseBackupFile();
+    if (!path) return null;
+    const check = backup.inspect(path);
+    if (check.valid) chosenFiles.add(path);
+    return check;
+  });
+  handle(IPC.backupInspect, backupPathSchema, (path) => {
+    if (!restorable(path))
+      throw new AppError('NOT_FOUND', 'Choose a backup from the list or pick a file.');
+    return backup.inspect(path);
+  });
+  handle(IPC.backupDelete, backupPathSchema, (path) => {
+    backup.delete(path);
+    return null;
+  });
+  handle(IPC.backupCheckIntegrity, noInput, () => backup.checkIntegrity());
+  handle(IPC.backupInfo, noInput, () => backup.info(databasePath));
+  handle(IPC.backupExportInfo, noInput, async () => {
+    const path = await backupActions.chooseSavePath(
+      `ascend-database-info-${stamp(new Date())}.json`,
+    );
+    return path ? backup.exportInfo(databasePath, path) : null;
+  });
+  handle(IPC.backupRestore, backupPathSchema, (path) => {
+    if (!restorable(path))
+      throw new AppError('NOT_FOUND', 'Choose a backup from the list or pick a file.');
+    const started = backup.stageRestore(path);
+    // Let the answer reach the window before the application restarts.
+    setTimeout(backupActions.restart, 800);
+    return started;
+  });
+  handle(IPC.backupOpenFolder, noInput, () => {
+    backupActions.showFolder(backup.folder);
+    return null;
+  });
   handle(IPC.appGetInfo, noInput, (): AppInfo => ({
     name: app.getName(),
     version: app.getVersion(),

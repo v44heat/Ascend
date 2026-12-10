@@ -46,3 +46,15 @@ export function groupedNotification(
     body: `${shown}${more}`,
   };
 }
+
+/** Used when the person chose not to show task names in notifications. */
+export function privateNotification(count: number, missed: boolean): NotificationContent {
+  return {
+    title: 'ASCEND',
+    body: missed
+      ? `${count} reminder${count === 1 ? '' : 's'} came due while ASCEND was not running.`
+      : count === 1
+        ? 'A reminder is due.'
+        : `${count} reminders are due.`,
+  };
+}

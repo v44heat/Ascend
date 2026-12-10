@@ -18,6 +18,22 @@ const api: AscendApi = {
     update: (patch) => invoke(IPC.settingsUpdate, patch),
     reset: () => invoke(IPC.settingsReset),
   },
+  desktop: {
+    status: () => invoke(IPC.desktopStatus),
+  },
+  backup: {
+    list: () => invoke(IPC.backupList),
+    create: () => invoke(IPC.backupCreate),
+    saveCopy: () => invoke(IPC.backupSaveCopy),
+    choose: () => invoke(IPC.backupChoose),
+    inspect: (path) => invoke(IPC.backupInspect, path),
+    delete: (path) => invoke(IPC.backupDelete, path),
+    checkIntegrity: () => invoke(IPC.backupCheckIntegrity),
+    info: () => invoke(IPC.backupInfo),
+    exportInfo: () => invoke(IPC.backupExportInfo),
+    restore: (path) => invoke(IPC.backupRestore, path),
+    openFolder: () => invoke(IPC.backupOpenFolder),
+  },
   app: {
     getInfo: () => invoke(IPC.appGetInfo),
     onNavigate: (listener) =>

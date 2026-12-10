@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { DEFAULT_SETTINGS, type Settings, type SettingsPatch } from '../../../shared/settings';
 import { errorMessage, unwrap } from '../lib/api';
+import { setDisplayFormat } from '../lib/datetime';
 import { useToasts } from './toasts';
 
 interface SettingsState {
@@ -58,3 +59,8 @@ export const useSettings = create<SettingsState>((set, get) => {
     },
   };
 });
+
+// Date and time choices apply to every formatter at once, before React draws anything.
+useSettings.subscribe((state) =>
+  setDisplayFormat({ time: state.settings.timeFormat, date: state.settings.dateFormat }),
+);

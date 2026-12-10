@@ -30,6 +30,10 @@ export class TrayController {
     this.tray = tray;
   }
 
+  get isActive() {
+    return this.tray !== null;
+  }
+
   remove() {
     this.tray?.destroy();
     this.tray = null;

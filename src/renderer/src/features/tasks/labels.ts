@@ -5,6 +5,7 @@ import type {
   Recurrence,
   TaskStatus,
 } from '../../../../shared/tasks';
+import { formatDateTime } from '../../lib/datetime';
 
 export const PRIORITY_LABELS: Record<Priority, string> = {
   low: 'Low',
@@ -53,10 +54,4 @@ export function describeRecurrence({ frequency, interval }: Recurrence): string 
   return interval === 1 ? `Every ${unit}` : `Every ${interval} ${unit}s`;
 }
 
-export const formatTimestamp = (timestamp: string) =>
-  new Date(timestamp).toLocaleString(undefined, {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+export const formatTimestamp = (timestamp: string) => formatDateTime(new Date(timestamp));

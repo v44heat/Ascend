@@ -5,6 +5,25 @@ import { prioritySchema } from './tasks';
 export const themePreferenceSchema = z.enum(['dark', 'light', 'system']);
 export type ThemePreference = z.infer<typeof themePreferenceSchema>;
 
+export const ACCENT_COLORS = ['indigo', 'teal', 'rose', 'amber', 'sky'] as const;
+export const accentColorSchema = z.enum(ACCENT_COLORS);
+export type AccentColor = z.infer<typeof accentColorSchema>;
+
+/** Shortcuts offered for adding a task from any application. A fixed list keeps them valid. */
+export const QUICK_ADD_SHORTCUTS = [
+  'Ctrl+Alt+A',
+  'Ctrl+Alt+N',
+  'Ctrl+Shift+Space',
+  'Ctrl+Alt+Space',
+] as const;
+export const quickAddShortcutSchema = z.enum(QUICK_ADD_SHORTCUTS);
+export type QuickAddShortcut = z.infer<typeof quickAddShortcutSchema>;
+
+export const timeFormatSchema = z.enum(['system', '12h', '24h']);
+export const dateFormatSchema = z.enum(['system', 'dmy', 'mdy', 'iso']);
+export type TimeFormat = z.infer<typeof timeFormatSchema>;
+export type DateFormat = z.infer<typeof dateFormatSchema>;
+
 export const settingsSchema = z.strictObject({
   theme: themePreferenceSchema,
   sidebarCollapsed: z.boolean(),
@@ -17,6 +36,21 @@ export const settingsSchema = z.strictObject({
   /** What closing the window does: keep running in the system tray, quit, or ask. */
   backgroundMode: z.enum(['ask', 'tray', 'quit']),
   launchAtLogin: z.boolean(),
+  accentColor: accentColorSchema,
+  timeFormat: timeFormatSchema,
+  dateFormat: dateFormatSchema,
+  /** Master switch for Windows notifications. Reminders are still recorded when it is off. */
+  notificationsEnabled: z.boolean(),
+  /** Whether a notification names the task. Off shows a generic message instead. */
+  notificationDetails: z.boolean(),
+  /** Minimising the window sends it to the tray instead of the taskbar. */
+  minimizeToTray: z.boolean(),
+  /** Reopen the window where it was, at the size it was. */
+  rememberWindow: z.boolean(),
+  alwaysOnTop: z.boolean(),
+  /** A system-wide shortcut that opens ASCEND ready to add a task. */
+  quickAddShortcutEnabled: z.boolean(),
+  quickAddShortcut: quickAddShortcutSchema,
 });
 export type Settings = z.infer<typeof settingsSchema>;
 
@@ -37,4 +71,14 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   defaultReminders: [0],
   backgroundMode: 'ask',
   launchAtLogin: false,
+  accentColor: 'indigo',
+  timeFormat: 'system',
+  dateFormat: 'system',
+  notificationsEnabled: true,
+  notificationDetails: true,
+  minimizeToTray: false,
+  rememberWindow: true,
+  alwaysOnTop: false,
+  quickAddShortcutEnabled: true,
+  quickAddShortcut: 'Ctrl+Alt+A',
 });

@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { BrowserWindow, nativeTheme } from 'electron';
 import { TITLE_BAR_HEIGHT } from '../shared/ipc';
+import type { WindowState } from './window-state';
 import { APP_URL } from './trusted-origin';
 
 function chromeColors() {
@@ -14,13 +15,18 @@ export function createMainWindow(options: {
   isPackaged: boolean;
   /** False when ASCEND starts in the tray and should not open a window yet. */
   showOnReady?: boolean;
+  /** Where the window was last, already checked against the connected screens. */
+  restore?: WindowState | null;
+  alwaysOnTop?: boolean;
 }): BrowserWindow {
   const colors = chromeColors();
   const isWindows = process.platform === 'win32';
 
   const window = new BrowserWindow({
-    width: 1280,
-    height: 820,
+    width: options.restore?.width ?? 1280,
+    height: options.restore?.height ?? 820,
+    ...(options.restore && { x: options.restore.x, y: options.restore.y }),
+    alwaysOnTop: options.alwaysOnTop === true,
     minWidth: 940,
     minHeight: 620,
     show: false,
@@ -55,6 +61,7 @@ export function createMainWindow(options: {
   };
   nativeTheme.on('updated', syncChrome);
   window.once('closed', () => nativeTheme.off('updated', syncChrome));
+  if (options.restore?.maximized) window.maximize();
   window.once('ready-to-show', () => {
     if (options.showOnReady !== false) window.show();
   });

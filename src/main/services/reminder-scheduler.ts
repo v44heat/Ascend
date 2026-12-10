@@ -1,6 +1,7 @@
 import type { ReminderNotice } from '../../shared/reminders';
 import {
   groupedNotification,
+  privateNotification,
   singleNotification,
   type NotificationContent,
 } from './notification-text';
@@ -23,6 +24,10 @@ export interface SchedulerOptions {
   notifier: Notifier;
   /** Whether notifications should play a sound. Read each time, so a change applies at once. */
   soundEnabled: () => boolean;
+  /** When false, reminders are still recorded and shown in ASCEND but Windows shows nothing. */
+  notificationsEnabled?: () => boolean;
+  /** When false, notifications do not name the task, so nothing private shows on screen. */
+  showDetails?: () => boolean;
   /** Called when a reminder has fired, so open windows can update. */
   onFired: (notices: ReminderNotice[]) => void;
   /** Called when the person clicks a notification. */
@@ -104,15 +109,20 @@ export class ReminderScheduler {
     const onTime = due.filter((reminder) => !reminder.missed);
     const missed = due.filter((reminder) => reminder.missed);
 
+    if (this.options.notificationsEnabled && !this.options.notificationsEnabled()) return;
     if (onTime.length <= GROUP_ABOVE) {
       for (const reminder of onTime) this.show(singleNotification(reminder, now), [reminder]);
     } else {
       this.show(groupedNotification(onTime, false), onTime);
     }
-    if (missed.length > 0) this.show(groupedNotification(missed, true), missed);
+    if (missed.length > 0) this.show(groupedNotification(missed, true), missed, true);
   }
 
-  private show(content: NotificationContent, reminders: DueReminder[]) {
+  private show(shown: NotificationContent, reminders: DueReminder[], missed = false) {
+    const content =
+      this.options.showDetails && !this.options.showDetails()
+        ? privateNotification(reminders.length, missed)
+        : shown;
     const logIds = reminders.map((reminder) => reminder.logId);
     const fail = (message: string) => {
       try {

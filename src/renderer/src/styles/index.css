@@ -162,3 +162,53 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Accent colours. The attribute is set on <html> from the Appearance setting. */
+:root[data-accent='teal'] {
+  --accent: #0f766e;
+  --accent-hover: #0b5f58;
+  --accent-ink: #0b6b64;
+  --accent-soft: rgb(15 118 110 / 0.1);
+}
+:root[data-accent='rose'] {
+  --accent: #be123c;
+  --accent-hover: #9f1239;
+  --accent-ink: #9f1239;
+  --accent-soft: rgb(190 18 60 / 0.1);
+}
+:root[data-accent='amber'] {
+  --accent: #b45309;
+  --accent-hover: #92400e;
+  --accent-ink: #92400e;
+  --accent-soft: rgb(180 83 9 / 0.1);
+}
+:root[data-accent='sky'] {
+  --accent: #0369a1;
+  --accent-hover: #075985;
+  --accent-ink: #075985;
+  --accent-soft: rgb(3 105 161 / 0.1);
+}
+:root.dark[data-accent='teal'] {
+  --accent: #0f8f84;
+  --accent-hover: #17a89b;
+  --accent-ink: #5eead4;
+  --accent-soft: rgb(45 212 191 / 0.14);
+}
+:root.dark[data-accent='rose'] {
+  --accent: #d6285a;
+  --accent-hover: #e23d6d;
+  --accent-ink: #fda4af;
+  --accent-soft: rgb(251 113 133 / 0.15);
+}
+:root.dark[data-accent='amber'] {
+  --accent: #b45309;
+  --accent-hover: #c2650a;
+  --accent-ink: #fcd34d;
+  --accent-soft: rgb(245 158 11 / 0.15);
+}
+:root.dark[data-accent='sky'] {
+  --accent: #0e7ab8;
+  --accent-hover: #1a8fd1;
+  --accent-ink: #7dd3fc;
+  --accent-soft: rgb(56 189 248 / 0.15);
+}
