@@ -83,6 +83,9 @@ const api: AscendApi = {
     open: (id) => invoke(IPC.linksOpen, id),
     chooseFile: () => invoke(IPC.linksChooseFile),
   },
+  analytics: {
+    report: (range) => invoke(IPC.analyticsReport, range),
+  },
   habits: {
     snapshot: () => invoke(IPC.habitsSnapshot),
     create: (input) => invoke(IPC.habitsCreate, input),

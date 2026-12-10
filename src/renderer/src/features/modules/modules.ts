@@ -2,7 +2,15 @@ import type { PageId } from '../../navigation';
 
 export type ModulePageId = Exclude<
   PageId,
-  'overview' | 'tasks' | 'calendar' | 'projects' | 'habits' | 'reminders' | 'settings' | 'about'
+  | 'overview'
+  | 'tasks'
+  | 'analytics'
+  | 'calendar'
+  | 'projects'
+  | 'habits'
+  | 'reminders'
+  | 'settings'
+  | 'about'
 >;
 
 export interface ModulePlan {
@@ -11,14 +19,6 @@ export interface ModulePlan {
 }
 
 export const MODULE_PLANS: Record<ModulePageId, ModulePlan> = {
-  analytics: {
-    phase: 6,
-    capabilities: [
-      { title: 'Completion trends', detail: 'Daily, weekly and monthly, over any date range.' },
-      { title: 'Project comparison', detail: 'Progress side by side.' },
-      { title: 'Habit consistency', detail: 'How closely you keep each schedule.' },
-    ],
-  },
   backup: {
     phase: 7,
     capabilities: [

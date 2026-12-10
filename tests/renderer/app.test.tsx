@@ -8,11 +8,13 @@ import { openDatabase, type Db } from '../../src/main/db/database';
 import { createHandler } from '../../src/main/ipc/create-handler';
 import { CategoryRepository } from '../../src/main/repositories/category-repository';
 import { CategoryService } from '../../src/main/services/category-service';
+import { AnalyticsService } from '../../src/main/services/analytics-service';
 import { HabitService } from '../../src/main/services/habit-service';
 import { ProjectService } from '../../src/main/services/project-service';
 import { ReminderService } from '../../src/main/services/reminder-service';
 import { TaskService } from '../../src/main/services/task-service';
 import { App } from '../../src/renderer/src/App';
+import { useAnalytics } from '../../src/renderer/src/stores/analytics';
 import { useHabits } from '../../src/renderer/src/stores/habits';
 import { useHabitView } from '../../src/renderer/src/stores/habitView';
 import { longDate } from '../../src/renderer/src/features/calendar/events';
@@ -47,6 +49,7 @@ import {
   habitUpdateSchema,
 } from '../../src/shared/habits';
 import { toDateKey } from '../../src/shared/dates';
+import { analyticsRangeSchema } from '../../src/shared/analytics';
 import { snoozeSchema } from '../../src/shared/reminders';
 import { DEFAULT_SETTINGS, type Settings } from '../../src/shared/settings';
 import {
@@ -65,6 +68,7 @@ let service: TaskService;
 let reminderService: ReminderService;
 let projectService: ProjectService;
 let habitService: HabitService;
+let analyticsService: AnalyticsService;
 const openedLinks: string[] = [];
 
 /** The task side of the bridge runs the real validation, services and an in-memory database. */
@@ -74,6 +78,7 @@ function createTaskBridge() {
   reminderService = new ReminderService(db);
   projectService = new ProjectService(db);
   habitService = new HabitService(db);
+  analyticsService = new AnalyticsService(db);
   const categories = new CategoryService(new CategoryRepository(db));
   const call = <S extends z.ZodType, R>(schema: S, run: (input: z.output<S>) => R) => {
     const handler = createHandler({ schema, isTrustedSender: () => true, run });
@@ -225,6 +230,14 @@ function createBridge() {
   const ok = <T,>(data: T) => Promise.resolve({ ok: true as const, data });
   return {
     ...createTaskBridge(),
+    analytics: {
+      report: (range: unknown) =>
+        createHandler({
+          schema: analyticsRangeSchema,
+          isTrustedSender: () => true,
+          run: (input) => analyticsService.report(input),
+        })('test', range),
+    },
     platform: 'win32',
     settings: {
       get: vi.fn(() => ok(stored)),
@@ -256,6 +269,12 @@ function createBridge() {
 let bridge: ReturnType<typeof createBridge>;
 
 beforeEach(() => {
+  // Recharts measures its container; jsdom has no layout engine, so give it a minimal observer.
+  window.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
   bridge = createBridge();
   window.ascend = bridge;
   window.matchMedia = vi.fn().mockReturnValue({
@@ -271,6 +290,13 @@ beforeEach(() => {
   useProjects.setState({ status: 'loading', goals: [], projects: [], templates: [], error: null });
   useProjectView.setState({ projectId: null, milestoneId: null, showArchived: false });
   useHabits.setState({ status: 'loading', habits: [], logs: [], error: null });
+  useAnalytics.setState({
+    preset: '30d',
+    status: 'idle',
+    problem: null,
+    error: null,
+    report: null,
+  });
   useHabitView.setState({ habitId: null, showArchived: false, creating: false });
   useTaskView.getState().clearFilters();
   useTaskView.setState((state) => ({ editor: null, filters: { ...state.filters, view: 'open' } }));
@@ -1017,6 +1043,96 @@ describe('tasks', () => {
       await user.click(await screen.findByRole('button', { name: 'New habit' }));
       expect(await screen.findByRole('dialog', { name: 'New habit' })).toBeInTheDocument();
       expect(title()).toHaveTextContent('My Habits');
+    });
+  });
+
+  describe('analytics', () => {
+    const open = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(
+        within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', {
+          name: 'Analytics',
+        }),
+      );
+    };
+
+    it('separates the selected range from the position right now', async () => {
+      const done = service.create(taskInput({ title: 'Ship it', dueDate: toDateKey(new Date()) }));
+      service.setStatus(done.id, 'completed');
+      service.create(taskInput({ title: 'Still open' }));
+      service.create(taskInput({ title: 'Late one', dueDate: '2000-01-01' }));
+      const user = await start();
+      await open(user);
+      const range = await screen.findByRole('region', { name: 'In the selected range' });
+      expect(within(range).getByText('Tasks completed').nextSibling).toHaveTextContent('1');
+      expect(within(range).getByText('Tasks created').nextSibling).toHaveTextContent('3');
+      const now = screen.getByRole('region', { name: 'Right now' });
+      expect(within(now).getByText('Open tasks').nextSibling).toHaveTextContent('2');
+      expect(within(now).getByText('Overdue').nextSibling).toHaveTextContent('1');
+    });
+
+    it('requests a new range from a preset', async () => {
+      const user = await start();
+      await open(user);
+      await screen.findByRole('region', { name: 'Right now' });
+      const spy = vi.spyOn(window.ascend.analytics, 'report');
+      await user.click(screen.getByRole('radio', { name: '7 days' }));
+      await vi.waitFor(() => expect(spy).toHaveBeenCalled());
+      const request = spy.mock.calls.at(-1)![0];
+      expect(request.from).not.toBeNull();
+      await user.click(screen.getByRole('radio', { name: 'All time' }));
+      await vi.waitFor(() => expect(spy.mock.calls.at(-1)![0].from).toBeNull());
+    });
+
+    it('explains an invalid custom range instead of loading it', async () => {
+      const user = await start();
+      await open(user);
+      await screen.findByRole('region', { name: 'Right now' });
+      await user.click(screen.getByRole('radio', { name: 'Custom' }));
+      const from = await screen.findByLabelText('From');
+      const spy = vi.spyOn(window.ascend.analytics, 'report');
+      await user.clear(from);
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    it('shows the real numbers behind the habit chart', async () => {
+      const startDate = toDateKey(new Date(Date.now() - 3 * 86_400_000));
+      const habit = habitService.create({
+        name: 'Read',
+        description: '',
+        kind: 'daily',
+        weekdays: [],
+        intervalDays: null,
+        weeklyTarget: null,
+        startDate,
+        endDate: null,
+      });
+      habitService.checkIn({
+        habitId: habit.id,
+        date: toDateKey(new Date()),
+        status: 'done',
+        note: '',
+      });
+      const user = await start();
+      await open(user);
+      const card = (await screen.findByRole('heading', { name: 'Habit consistency' })).closest(
+        'section',
+      ) as HTMLElement;
+      expect(within(card).getAllByRole('cell', { name: /^Read, week of/ }).length).toBeGreaterThan(
+        0,
+      );
+      const table = within(card).getByRole('table', {
+        name: 'Habit consistency in the selected range',
+      });
+      expect(within(table).getByText('1 of 4')).toBeInTheDocument();
+    });
+
+    it('shows empty states when nothing has happened yet', async () => {
+      const user = await start();
+      await open(user);
+      expect(await screen.findByText('No projects to compare')).toBeInTheDocument();
+      expect(screen.getByText('No habits to report')).toBeInTheDocument();
+      expect(screen.getByText('There are no tasks yet.')).toBeInTheDocument();
     });
   });
 });

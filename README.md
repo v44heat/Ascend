@@ -3,9 +3,9 @@
 An offline-first personal productivity and life management app for Windows. No account, no cloud
 service, no telemetry.
 
-**Status:** Phase 5 of 10. Tasks, a calendar, Windows reminders, goals and projects, and habits work,
-stored in a local SQLite database. Analytics and backup features are not built yet; their pages say
-which phase delivers them.
+**Status:** Phase 6 of 10. Tasks, a calendar, Windows reminders, goals and projects, habits and
+analytics work, stored in a local SQLite database. Backup and restore are not built yet; that page
+says which phase delivers them.
 
 ## What works now
 
@@ -23,6 +23,9 @@ which phase delivers them.
 - Habits with daily, certain-day, every-few-days and times-a-week schedules, daily check-ins,
   streaks, a habit calendar, weekly completion and a record of missed days; habits on the calendar
   and overview
+- Analytics from your real records, over 7, 30 or 90 days, this year, all time or a custom range:
+  weekly, monthly and daily completion, on-time rate, task status, project comparison and habit
+  consistency, with what happened in the range kept apart from what is outstanding right now
 - Dark, light and system themes
 
 ## Reminders and the PC being off
