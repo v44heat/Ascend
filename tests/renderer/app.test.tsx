@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import axe from 'axe-core';
 import { z } from 'zod';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -14,6 +15,8 @@ import { createHandler } from '../../src/main/ipc/create-handler';
 import { CategoryRepository } from '../../src/main/repositories/category-repository';
 import { CategoryService } from '../../src/main/services/category-service';
 import { AnalyticsService } from '../../src/main/services/analytics-service';
+import { SearchService } from '../../src/main/services/search-service';
+import { searchQuerySchema } from '../../src/shared/search';
 import { HabitService } from '../../src/main/services/habit-service';
 import { ProjectService } from '../../src/main/services/project-service';
 import { ReminderService } from '../../src/main/services/reminder-service';
@@ -23,6 +26,9 @@ import { useAnalytics } from '../../src/renderer/src/stores/analytics';
 import { useHabits } from '../../src/renderer/src/stores/habits';
 import { useHabitView } from '../../src/renderer/src/stores/habitView';
 import { longDate } from '../../src/renderer/src/features/calendar/events';
+import { useCalendar } from '../../src/renderer/src/stores/calendar';
+import { useOverlays } from '../../src/renderer/src/stores/overlays';
+import { TASK_MIME } from '../../src/renderer/src/features/calendar/reschedule';
 import { useNavigation } from '../../src/renderer/src/stores/navigation';
 import { useProjects } from '../../src/renderer/src/stores/projects';
 import { useProjectView } from '../../src/renderer/src/stores/projectView';
@@ -43,6 +49,7 @@ import {
   projectInputSchema,
   projectUpdateSchema,
   saveTemplateSchema,
+  updateTemplateSchema,
   templateIdSchema,
   useTemplateSchema,
 } from '../../src/shared/projects';
@@ -74,6 +81,7 @@ let reminderService: ReminderService;
 let projectService: ProjectService;
 let habitService: HabitService;
 let analyticsService: AnalyticsService;
+let searchService: SearchService;
 let backupService: BackupService;
 let backupDir: string;
 /** What the file dialog "returns" next, and how often the app was asked to restart. */
@@ -88,6 +96,7 @@ function createTaskBridge() {
   projectService = new ProjectService(db);
   habitService = new HabitService(db);
   analyticsService = new AnalyticsService(db);
+  searchService = new SearchService(db);
   backupDir = mkdtempSync(join(tmpdir(), 'ascend-ui-'));
   backupService = new BackupService({
     db,
@@ -149,6 +158,10 @@ function createTaskBridge() {
   const tplSave = call(saveTemplateSchema, ({ projectId, name, description }) =>
     p.saveAsTemplate(projectId, name, description),
   );
+  const tplUpdate = call(updateTemplateSchema, ({ id, name, description }) =>
+    p.updateTemplate(id, name, description),
+  );
+  const tplDuplicate = call(templateIdSchema, (id) => p.duplicateTemplate(id));
   const tplDelete = call(templateIdSchema, (id) => p.deleteTemplate(id));
   const tplUse = call(useTemplateSchema, (request) => p.createFromTemplate(request));
   const linkOpen = call(idSchema, (id) => {
@@ -189,6 +202,8 @@ function createTaskBridge() {
     },
     templates: {
       saveProject: (projectId, name, description) => tplSave({ projectId, name, description }),
+      update: (id, name, description) => tplUpdate({ id, name, description }),
+      duplicate: (id) => tplDuplicate(id),
       delete: (id) => tplDelete(id),
       createProject: (request) => tplUse(request),
     },
@@ -263,6 +278,14 @@ function createBridge() {
           isTrustedSender: () => true,
           run: (input) => analyticsService.report(input),
         })('test', range),
+    },
+    search: {
+      query: (text: unknown) =>
+        createHandler({
+          schema: searchQuerySchema,
+          isTrustedSender: () => true,
+          run: (input) => searchService.search(input),
+        })('test', text),
     },
     desktop: {
       status: () =>
@@ -347,7 +370,20 @@ beforeEach(() => {
   useTasks.setState({ status: 'loading', tasks: [], categories: [], error: null });
   openedLinks.length = 0;
   useProjects.setState({ status: 'loading', goals: [], projects: [], templates: [], error: null });
-  useProjectView.setState({ projectId: null, milestoneId: null, showArchived: false });
+  useProjectView.setState({
+    projectId: null,
+    milestoneId: null,
+    showArchived: false,
+    pending: null,
+  });
+  useOverlays.setState({ searching: false, helping: false });
+  useCalendar.setState({
+    view: 'month',
+    anchor: toDateKey(new Date()),
+    moved: null,
+    layers: { deadline: true, reminder: true, milestone: true, habit: true },
+  });
+  useToasts.setState({ toasts: [] });
   useHabits.setState({ status: 'loading', habits: [], logs: [], error: null });
   useAnalytics.setState({
     preset: '30d',
@@ -882,7 +918,7 @@ describe('tasks', () => {
       await user.keyboard('{Control>}4{/Control}');
       await user.click(await screen.findByRole('button', { name: 'From template' }));
       const dialog = await screen.findByRole('dialog', { name: 'New project from a template' });
-      await user.click(within(dialog).getByRole('button', { name: /Research paper/ }));
+      await user.click(within(dialog).getByRole('button', { name: /^Research paper/ }));
       await user.type(within(dialog).getByLabelText('Project title'), 'My paper');
       await user.click(within(dialog).getByRole('button', { name: 'Create project' }));
       expect(await screen.findByRole('heading', { name: 'My paper' })).toBeInTheDocument();
@@ -1296,5 +1332,285 @@ describe('tasks', () => {
       expect(bridge.settings.update).toHaveBeenCalledWith({ quickAddShortcutEnabled: false });
       expect(screen.getByLabelText('Quick add shortcut')).toBeDisabled();
     });
+  });
+});
+
+describe('phase 8: search, quick actions and keyboard', () => {
+  const todayKey = () => {
+    const now = new Date();
+    const pad = (value: number) => String(value).padStart(2, '0');
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  };
+  const project = {
+    title: 'Dissertation',
+    description: '',
+    goalId: null,
+    priority: 'medium' as const,
+    startDate: null,
+    dueDate: null,
+    weighted: false,
+    notes: '',
+    links: [],
+  };
+
+  it('finds a task by its subtask words and opens it', async () => {
+    service.create(
+      taskInput({
+        title: 'Submit thesis',
+        subtasks: [{ title: 'Print binder copies', done: false }],
+      }),
+    );
+    const user = await start();
+    await user.keyboard('{Control>}k{/Control}');
+    await user.type(screen.getByRole('combobox'), 'binder');
+    const option = await screen.findByRole('option', { name: /Submit thesis/ });
+    expect(option).toHaveTextContent('Tasks');
+    await user.keyboard('{Enter}');
+    const dialog = await screen.findByRole('dialog', { name: 'Edit task' });
+    expect(within(dialog).getByLabelText('Title')).toHaveValue('Submit thesis');
+  });
+
+  it('finds a project and opens it on the projects page', async () => {
+    projectService.createProject(project);
+    const user = await start();
+    await user.keyboard('{Control>}k{/Control}');
+    await user.type(screen.getByRole('combobox'), 'dissert');
+    await user.click(await screen.findByRole('option', { name: /Dissertation/ }));
+    expect(await screen.findByRole('heading', { name: 'Dissertation' })).toBeInTheDocument();
+  });
+
+  it('says so when nothing matches', async () => {
+    const user = await start();
+    await user.keyboard('{Control>}k{/Control}');
+    await user.type(screen.getByRole('combobox'), 'zzzzqq');
+    expect(await screen.findByText(/Nothing matches “zzzzqq”/)).toBeInTheDocument();
+  });
+
+  it('starts a new project, goal and habit from quick actions', async () => {
+    const user = await start();
+    await user.keyboard('{Control>}k{/Control}');
+    await user.type(screen.getByRole('combobox'), 'new project{Enter}');
+    expect(await screen.findByRole('dialog', { name: /project/i })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await user.keyboard('{Control>}k{/Control}');
+    await user.type(screen.getByRole('combobox'), 'new goal{Enter}');
+    expect(await screen.findByRole('dialog', { name: /goal/i })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await user.keyboard('{Control>}k{/Control}');
+    await user.type(screen.getByRole('combobox'), 'new habit{Enter}');
+    expect(await screen.findByRole('dialog', { name: 'New habit' })).toBeInTheDocument();
+  });
+
+  it('creates a backup from the palette and reports it', async () => {
+    const user = await start();
+    await user.keyboard('{Control>}k{/Control}');
+    await user.type(screen.getByRole('combobox'), 'backup now{Enter}');
+    expect(await screen.findByText('Backup created')).toBeInTheDocument();
+  });
+
+  it('shows the shortcut list from Ctrl+/ and the palette', async () => {
+    const user = await start();
+    await user.keyboard('{Control>}/{/Control}');
+    const dialog = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
+    expect(within(dialog).getByText('Move between tasks')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await user.keyboard('{Control>}k{/Control}');
+    await user.type(screen.getByRole('combobox'), 'shortcuts{Enter}');
+    expect(await screen.findByRole('dialog', { name: 'Keyboard shortcuts' })).toBeInTheDocument();
+  });
+
+  it('moves focus to the page title after navigating, and offers a skip link', async () => {
+    const user = await start();
+    expect(screen.getByRole('link', { name: 'Skip to content' })).toBeInTheDocument();
+    await user.keyboard('{Control>}2{/Control}');
+    await waitFor(() => expect(title()).toHaveFocus());
+  });
+
+  it('moves between tasks with the arrow keys', async () => {
+    service.create(taskInput({ title: 'Alpha' }));
+    service.create(taskInput({ title: 'Bravo' }));
+    const user = await start();
+    await user.keyboard('{Control>}2{/Control}');
+    const list = await screen.findByRole('list', { name: 'Tasks' });
+    const openers = within(list).getAllByRole('button', { name: /^(Alpha|Bravo)/ });
+    openers[0]!.focus();
+    await user.keyboard('{ArrowDown}');
+    expect(openers[1]).toHaveFocus();
+    await user.keyboard('{ArrowUp}');
+    expect(openers[0]).toHaveFocus();
+  });
+
+  it('collapses a repeated toast into a count', () => {
+    const { push } = useToasts.getState();
+    push({ tone: 'error', title: 'Task not saved', detail: 'Disk full' });
+    push({ tone: 'error', title: 'Task not saved', detail: 'Disk full' });
+    push({ tone: 'info', title: 'Something else' });
+    expect(useToasts.getState().toasts.map((toast) => toast.count)).toEqual([2, 1]);
+  });
+
+  it('only renders one page of a very long task list', async () => {
+    for (let index = 0; index < 600; index += 1) {
+      service.create(taskInput({ title: `Task number ${index}` }));
+    }
+    const user = await start();
+    const began = performance.now();
+    await user.keyboard('{Control>}2{/Control}');
+    const list = await screen.findByRole('list', { name: 'Tasks' });
+    expect(within(list).getAllByRole('listitem').length).toBe(100);
+    expect(performance.now() - began).toBeLessThan(5000);
+  });
+
+  describe('calendar', () => {
+    it('moves a deadline one day with Alt+Right and can undo it', async () => {
+      const created = service.create(taskInput({ title: 'Submit thesis', dueDate: todayKey() }));
+      const user = await start();
+      await user.keyboard('{Control>}3{/Control}');
+      const chip = await screen.findByRole('button', { name: /^Submit thesis\. Deadline/ });
+      chip.focus();
+      await user.keyboard('{Alt>}{ArrowRight}{/Alt}');
+      await waitFor(() =>
+        expect(service.list().find((item) => item.id === created.id)?.dueDate).not.toBe(todayKey()),
+      );
+      expect(await screen.findByText('Deadline moved')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Undo' }));
+      await waitFor(() =>
+        expect(service.list().find((item) => item.id === created.id)?.dueDate).toBe(todayKey()),
+      );
+    });
+
+    it('reschedules a deadline dropped on another day', async () => {
+      const created = service.create(taskInput({ title: 'Pay fees', dueDate: todayKey() }));
+      const user = await start();
+      await user.keyboard('{Control>}3{/Control}');
+      await screen.findByRole('button', { name: /^Pay fees/ });
+      await user.click(screen.getByRole('radio', { name: 'Week' }));
+      const cells = screen.getAllByRole('gridcell');
+      const target = cells.find((cell) => !cell.textContent?.includes('Pay fees'))!;
+      const transfer = { types: [TASK_MIME], getData: () => created.id, dropEffect: 'move' };
+      fireEvent.dragOver(target, { dataTransfer: transfer });
+      fireEvent.drop(target, { dataTransfer: transfer });
+      await waitFor(() =>
+        expect(service.list().find((item) => item.id === created.id)?.dueDate).not.toBe(todayKey()),
+      );
+    });
+
+    it('adds a task on a chosen day from the month view', async () => {
+      const user = await start();
+      await user.keyboard('{Control>}3{/Control}');
+      const add = (await screen.findAllByRole('button', { name: /^Add a task on/ }))[0]!;
+      await user.click(add);
+      const dialog = await screen.findByRole('dialog', { name: /task$/ });
+      expect(within(dialog).getByLabelText('Due date')).not.toHaveValue('');
+    });
+  });
+
+  describe('repeating tasks', () => {
+    it('saves chosen weekdays and an end date, with a preview', async () => {
+      const user = await start();
+      await user.keyboard('{Control>}n{/Control}');
+      const dialog = await screen.findByRole('dialog', { name: /task$/ });
+      await user.type(within(dialog).getByLabelText('Title'), 'Gym');
+      await user.type(within(dialog).getByLabelText('Due date'), '2030-01-07');
+      await user.selectOptions(within(dialog).getByLabelText('Repeat'), 'weekly');
+      await user.click(within(dialog).getByRole('button', { name: 'Monday' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Wednesday' }));
+      expect(within(dialog).getByText(/Every week on Mon, Wed/)).toBeInTheDocument();
+      await user.type(within(dialog).getByLabelText(/Stop repeating after/), '2030-03-01');
+      await user.click(within(dialog).getByRole('button', { name: 'Add task' }));
+      await waitFor(() => expect(service.list()).toHaveLength(1));
+      expect(service.list()[0]!.recurrence).toEqual({
+        frequency: 'weekly',
+        interval: 1,
+        weekdays: [1, 3],
+        until: '2030-03-01',
+      });
+    });
+
+    it('rejects an end date before the due date', async () => {
+      const user = await start();
+      await user.keyboard('{Control>}n{/Control}');
+      const dialog = await screen.findByRole('dialog', { name: /task$/ });
+      await user.type(within(dialog).getByLabelText('Title'), 'Gym');
+      await user.type(within(dialog).getByLabelText('Due date'), '2030-01-07');
+      await user.selectOptions(within(dialog).getByLabelText('Repeat'), 'daily');
+      await user.type(within(dialog).getByLabelText(/Stop repeating after/), '2029-12-01');
+      await user.click(within(dialog).getByRole('button', { name: 'Add task' }));
+      expect(await screen.findByText('The end date is before the due date.')).toBeInTheDocument();
+      expect(service.list()).toHaveLength(0);
+    });
+  });
+
+  describe('project templates', () => {
+    it('duplicates a built-in template, renames the copy and removes it', async () => {
+      const user = await start();
+      await user.keyboard('{Control>}4{/Control}');
+      await user.click(await screen.findByRole('button', { name: 'From template' }));
+      const dialog = await screen.findByRole('dialog', { name: 'New project from a template' });
+      await user.click(
+        within(dialog).getByRole('button', { name: 'Duplicate template Research paper' }),
+      );
+      await waitFor(() =>
+        expect(
+          projectService.templates().some((item) => item.name === 'Research paper (copy)'),
+        ).toBe(true),
+      );
+      await user.click(
+        await within(dialog).findByRole('button', { name: 'Edit template Research paper (copy)' }),
+      );
+      const edit = await screen.findByRole('dialog', { name: 'Edit template' });
+      const name = within(edit).getByLabelText('Template name');
+      await user.clear(name);
+      await user.type(name, 'My thesis plan');
+      await user.click(within(edit).getByRole('button', { name: 'Save changes' }));
+      await waitFor(() =>
+        expect(projectService.templates().some((item) => item.name === 'My thesis plan')).toBe(
+          true,
+        ),
+      );
+      expect(
+        within(dialog).getByRole('list', { name: 'Milestones in this template' }),
+      ).toHaveTextContent(/day \d+/);
+    });
+  });
+});
+
+describe('phase 8: accessibility', () => {
+  /** axe checks the rendered page. Colour contrast needs real layout, so it is checked in the browser run. */
+  const violations = async () => {
+    const result = await axe.run(document.body, {
+      rules: { 'color-contrast': { enabled: false } },
+    });
+    return result.violations.map(
+      (item) => `${item.id}: ${item.nodes.map((node) => node.target.join(' ')).join(' | ')}`,
+    );
+  };
+
+  it.each([
+    ['1', 'Overview'],
+    ['2', 'My Tasks'],
+    ['3', 'Calendar'],
+    ['4', 'Goals & Projects'],
+    ['5', 'My Habits'],
+    ['6', 'Reminders'],
+    ['7', 'Analytics'],
+    [',', 'Settings'],
+  ])('has no detectable violations on page %s (%s)', async (key, name) => {
+    service.create(taskInput({ title: 'Submit thesis', dueDate: '2030-01-07' }));
+    const user = await start();
+    await user.keyboard(`{Control>}${key}{/Control}`);
+    await waitFor(() => expect(title()).toHaveTextContent(name));
+    await screen.findByRole('main');
+    expect(await violations()).toEqual([]);
+  });
+
+  it.each([
+    ['search', '{Control>}k{/Control}'],
+    ['shortcut help', '{Control>}/{/Control}'],
+    ['task editor', '{Control>}n{/Control}'],
+  ])('has no detectable violations in the %s dialog', async (_name, keys) => {
+    const user = await start();
+    await user.keyboard(keys);
+    await screen.findByRole('dialog');
+    expect(await violations()).toEqual([]);
   });
 });

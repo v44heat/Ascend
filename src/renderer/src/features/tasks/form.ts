@@ -28,6 +28,10 @@ export const taskFormSchema = z
     dueTime: z.string(),
     repeat: z.enum(['none', ...FREQUENCIES]),
     interval: z.string(),
+    /** Weekly only: days of the week to repeat on, 0 (Sunday) to 6. */
+    weekdays: z.array(z.number()),
+    /** The last day a new occurrence may fall on. Empty means forever. */
+    until: z.string(),
     subtasks: z.array(
       z.object({
         subtaskId: z.string(),
@@ -51,10 +55,11 @@ export const taskFormSchema = z
       startDate: values.startDate || null,
       dueDate: values.dueDate || null,
       dueTime: values.dueTime || null,
-      recurrence: values.repeat !== 'none',
+      recurrence: values.repeat !== 'none' ? { until: values.until || null } : null,
     });
     for (const problem of problems) {
-      context.addIssue({ code: 'custom', path: [problem.field], message: problem.message });
+      const path = problem.field === 'recurrence' ? 'until' : problem.field;
+      context.addIssue({ code: 'custom', path: [path], message: problem.message });
     }
   });
 
@@ -88,6 +93,8 @@ export function toFormValues(task: Task | null, defaults: NewTaskDefaults): Task
     dueTime: task?.dueTime ?? '',
     repeat: task?.recurrence?.frequency ?? 'none',
     interval: String(task?.recurrence?.interval ?? 1),
+    weekdays: task?.recurrence?.weekdays ?? [],
+    until: task?.recurrence?.until ?? '',
     subtasks: task?.subtasks.map(({ id, title, done }) => ({ subtaskId: id, title, done })) ?? [],
   };
 }
@@ -106,7 +113,13 @@ export function toTaskInput(values: TaskFormValues): TaskInput {
     recurrence:
       values.repeat === 'none'
         ? null
-        : { frequency: values.repeat, interval: Number(values.interval) },
+        : {
+            frequency: values.repeat,
+            interval: Number(values.interval),
+            ...(values.repeat === 'weekly' &&
+              values.weekdays.length > 0 && { weekdays: [...values.weekdays].sort() }),
+            ...(values.until && { until: values.until }),
+          },
     // Blank rows are dropped rather than reported as errors.
     subtasks: values.subtasks
       .filter((subtask) => subtask.title.trim())

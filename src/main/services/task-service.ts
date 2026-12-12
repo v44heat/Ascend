@@ -214,6 +214,8 @@ export class TaskService {
       record.recurrenceAnchor,
       toDateKey(this.now()),
     );
+    // The series has an end date and this occurrence was the last one.
+    if (!dueDate) return null;
     const next: TaskRecord = {
       ...record,
       id: randomUUID(),

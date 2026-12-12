@@ -42,8 +42,10 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
   return (
     <div className="rounded-xl border border-line bg-surface px-4 py-3 shadow-card">
       <dt className="text-xs text-muted">{label}</dt>
-      <dd className="font-display text-xl font-semibold tabular-nums">{value}</dd>
-      {hint && <p className="mt-0.5 text-xs text-muted">{hint}</p>}
+      <dd>
+        <span className="font-display text-xl font-semibold tabular-nums">{value}</span>
+        {hint && <span className="mt-0.5 block text-xs text-muted">{hint}</span>}
+      </dd>
     </div>
   );
 }
@@ -52,7 +54,7 @@ function Group({ title, note, children }: { title: string; note: string; childre
   return (
     <section aria-label={title} className="flex flex-col gap-2">
       <div className="flex flex-wrap items-baseline gap-x-3">
-        <h3 className="font-display text-[15px] font-semibold">{title}</h3>
+        <h2 className="font-display text-[15px] font-semibold">{title}</h2>
         <p className="text-xs text-muted">{note}</p>
       </div>
       {children}

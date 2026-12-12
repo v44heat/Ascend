@@ -157,8 +157,20 @@ function ProjectsContent() {
   const now = useNow();
   const today = toDateKey(now);
   const { goals, projects } = useProjects();
-  const { projectId, open, showArchived, setShowArchived } = useProjectView();
-  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const { projectId, open, showArchived, setShowArchived, pending, setPending } = useProjectView();
+  const [chosen, setChosen] = useState<Dialog | null>(null);
+  // A quick action from another page asks for a dialog; it shows until dismissed.
+  const requested: Dialog | null =
+    pending === 'goal'
+      ? { kind: 'goal', goal: null }
+      : pending === 'project'
+        ? { kind: 'project', goalId: null }
+        : null;
+  const dialog = chosen ?? requested;
+  const setDialog = (next: Dialog | null) => {
+    setChosen(next);
+    if (!next) setPending(null);
+  };
 
   const current = projectId ? projects.find((project) => project.id === projectId) : undefined;
   if (current) return <ProjectDetail project={current} />;

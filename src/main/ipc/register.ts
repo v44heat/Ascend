@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { IPC, type AppInfo, type DesktopStatus, type IpcChannel } from '../../shared/ipc';
 import { analyticsRangeSchema } from '../../shared/analytics';
 import { backupPathSchema } from '../../shared/backup';
+import { searchQuerySchema } from '../../shared/search';
 import {
   checkInSchema,
   clearCheckInSchema,
@@ -33,6 +34,7 @@ import {
   projectInputSchema,
   projectUpdateSchema,
   saveTemplateSchema,
+  updateTemplateSchema,
   templateIdSchema,
   useTemplateSchema,
   type OpenLinkResult,
@@ -44,6 +46,7 @@ import type { AnalyticsService } from '../services/analytics-service';
 import type { HabitService } from '../services/habit-service';
 import type { ProjectService } from '../services/project-service';
 import type { ReminderService } from '../services/reminder-service';
+import type { SearchService } from '../services/search-service';
 import type { SettingsService } from '../services/settings-service';
 import type { TaskService } from '../services/task-service';
 import { isTrustedUrl } from '../trusted-origin';
@@ -69,6 +72,7 @@ export interface BackupActions {
 }
 
 interface Dependencies {
+  search: SearchService;
   backup: BackupService;
   backupActions: BackupActions;
   desktopStatus: () => DesktopStatus;
@@ -89,6 +93,7 @@ interface Dependencies {
 
 export function registerIpcHandlers(dependencies: Dependencies) {
   const {
+    search,
     backup,
     backupActions,
     desktopStatus,
@@ -128,6 +133,7 @@ export function registerIpcHandlers(dependencies: Dependencies) {
   handle(IPC.settingsUpdate, settingsPatchSchema, (patch) => changed(settings.update(patch)));
   handle(IPC.settingsReset, noInput, () => changed(settings.reset()));
   handle(IPC.desktopStatus, noInput, () => desktopStatus());
+  handle(IPC.searchQuery, searchQuerySchema, (text) => search.search(text));
 
   // Files the person picked in a dialog this session. Only these and the backup folder can be restored.
   const chosenFiles = new Set<string>();
@@ -290,6 +296,10 @@ export function registerIpcHandlers(dependencies: Dependencies) {
   handle(IPC.templatesSave, saveTemplateSchema, ({ projectId, name, description }) =>
     projects.saveAsTemplate(projectId, name, description),
   );
+  handle(IPC.templatesUpdate, updateTemplateSchema, ({ id, name, description }) =>
+    projects.updateTemplate(id, name, description),
+  );
+  handle(IPC.templatesDuplicate, templateIdSchema, (id) => projects.duplicateTemplate(id));
   handle(IPC.templatesDelete, templateIdSchema, (id) => projects.deleteTemplate(id));
   handle(IPC.templatesUse, useTemplateSchema, (request) => projects.createFromTemplate(request));
 

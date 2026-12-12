@@ -22,6 +22,8 @@ interface TaskRow {
   recurrence: Frequency | null;
   recurrence_interval: number | null;
   recurrence_anchor: number | null;
+  recurrence_days: number;
+  recurrence_until: string | null;
   next_task_id: string | null;
   created_at: string;
   updated_at: string;
@@ -36,6 +38,11 @@ interface SubtaskRow {
   is_done: number;
 }
 
+const maskOf = (weekdays: readonly number[] = []) =>
+  weekdays.reduce((mask, day) => mask | (1 << day), 0);
+const weekdaysOf = (mask: number) =>
+  [0, 1, 2, 3, 4, 5, 6].filter((day) => (mask & (1 << day)) !== 0);
+
 const toRecord = (row: TaskRow): TaskRecord => ({
   id: row.id,
   title: row.title,
@@ -49,7 +56,12 @@ const toRecord = (row: TaskRow): TaskRecord => ({
   dueTime: row.due_time,
   recurrence:
     row.recurrence && row.recurrence_interval
-      ? { frequency: row.recurrence, interval: row.recurrence_interval }
+      ? {
+          frequency: row.recurrence,
+          interval: row.recurrence_interval,
+          ...(row.recurrence_days > 0 && { weekdays: weekdaysOf(row.recurrence_days) }),
+          ...(row.recurrence_until && { until: row.recurrence_until }),
+        }
       : null,
   recurrenceAnchor: row.recurrence_anchor,
   nextTaskId: row.next_task_id,
@@ -73,6 +85,8 @@ const toRow = (task: TaskRecord): TaskRow => ({
   recurrence: task.recurrence?.frequency ?? null,
   recurrence_interval: task.recurrence?.interval ?? null,
   recurrence_anchor: task.recurrenceAnchor,
+  recurrence_days: task.recurrence ? maskOf(task.recurrence.weekdays) : 0,
+  recurrence_until: task.recurrence?.until ?? null,
   next_task_id: task.nextTaskId,
   created_at: task.createdAt,
   updated_at: task.updatedAt,
@@ -94,6 +108,8 @@ const COLUMN_NAMES: (keyof TaskRow)[] = [
   'recurrence',
   'recurrence_interval',
   'recurrence_anchor',
+  'recurrence_days',
+  'recurrence_until',
   'next_task_id',
   'created_at',
   'updated_at',

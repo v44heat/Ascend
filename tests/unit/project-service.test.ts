@@ -492,6 +492,29 @@ describe('templates', () => {
     const id = service.templates().find((template) => template.name === 'Mine')!.id;
     expect(service.deleteTemplate(id).some((template) => template.name === 'Mine')).toBe(false);
   });
+
+  it('duplicates any template, then renames and describes only your own copies', () => {
+    const builtin = service.templates().find((template) => template.builtin)!;
+    const after = service.duplicateTemplate(builtin.id);
+    const copy = after.find((template) => template.name === `${builtin.name} (copy)`)!;
+    expect(copy.builtin).toBe(false);
+    expect(copy.milestones).toEqual(builtin.milestones);
+    // A second copy gets a numbered name instead of colliding.
+    const twice = service.duplicateTemplate(builtin.id);
+    expect(twice.some((template) => template.name === `${builtin.name} (copy 2)`)).toBe(true);
+
+    const renamed = service.updateTemplate(copy.id, 'My plan', 'For my thesis');
+    expect(renamed.find((template) => template.id === copy.id)).toMatchObject({
+      name: 'My plan',
+      description: 'For my thesis',
+    });
+    // Keeping its own name is allowed; taking another template's name is not.
+    service.updateTemplate(copy.id, 'my plan', 'Same name, other case');
+    fails(() => service.updateTemplate(copy.id, builtin.name, ''), 'CONFLICT');
+    fails(() => service.updateTemplate(builtin.id, 'Changed', ''), 'CONFLICT');
+    fails(() => service.updateTemplate('missing', 'Anything', ''), 'NOT_FOUND');
+    fails(() => service.duplicateTemplate('missing'), 'NOT_FOUND');
+  });
 });
 
 describe('validation', () => {

@@ -251,4 +251,11 @@ export const MIGRATIONS: readonly string[] = [
   );
   CREATE INDEX idx_habit_logs_date ON habit_logs(log_date);
   `,
+  `
+  -- Phase 8: a repeating task can name the days of the week it repeats on (bit 0 = Sunday ...
+  -- bit 6 = Saturday, 0 = every interval) and a date after which it stops repeating.
+  ALTER TABLE tasks ADD COLUMN recurrence_days INTEGER NOT NULL DEFAULT 0
+    CHECK (recurrence_days BETWEEN 0 AND 127);
+  ALTER TABLE tasks ADD COLUMN recurrence_until TEXT;
+  `,
 ];

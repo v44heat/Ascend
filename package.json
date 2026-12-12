@@ -1,7 +1,7 @@
 {
   "name": "ascend",
   "productName": "ASCEND",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Offline-first personal productivity and life management for Windows",
   "author": "Vincy",
   "private": true,
@@ -38,6 +38,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "axe-core": "^4.14.1",
     "electron": "^45.6.1",
     "electron-builder": "^26.18.0",
     "eslint": "^10.16.0",

@@ -1,10 +1,11 @@
 import { useEffect } from 'react';
 import { PAGES } from '../navigation';
 import { useNavigation } from '../stores/navigation';
+import { useOverlays } from '../stores/overlays';
 import { useSettings } from '../stores/settings';
 import { useTaskView } from '../stores/taskView';
 
-export function useShortcuts(toggleSearch: () => void) {
+export function useShortcuts() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!event.ctrlKey || event.altKey || event.shiftKey || event.repeat) return;
@@ -13,11 +14,17 @@ export function useShortcuts(toggleSearch: () => void) {
       if (key === 'k') {
         event.preventDefault();
         // Search closes itself, but never stacks on top of another dialog.
-        if (!modal || modal.getAttribute('aria-label') === 'Search ASCEND') toggleSearch();
+        if (!modal || modal.getAttribute('aria-label') === 'Search ASCEND')
+          useOverlays.getState().toggleSearch();
         return;
       }
       // Leave the page alone while a modal dialog is open.
       if (modal) return;
+      if (key === '/') {
+        useOverlays.getState().setHelping(true);
+        event.preventDefault();
+        return;
+      }
 
       const primary = PAGES.filter((page) => page.group === 'primary')[Number(key) - 1];
       if (primary) {
@@ -36,5 +43,5 @@ export function useShortcuts(toggleSearch: () => void) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [toggleSearch]);
+  }, []);
 }

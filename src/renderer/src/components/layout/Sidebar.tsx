@@ -48,6 +48,7 @@ export function Sidebar() {
 
   return (
     <aside
+      aria-label="Sidebar"
       className={cn(
         'flex shrink-0 flex-col overflow-hidden border-r border-line bg-chrome px-3 pb-3 transition-[width] duration-200',
         collapsed ? 'w-16' : 'w-58',

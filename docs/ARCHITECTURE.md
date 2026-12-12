@@ -64,7 +64,8 @@ version of ASCEND, is left untouched and the app explains why it cannot start.
 
 **Migrations.** `db/migrations.ts` is an ordered list; the position in it is the database's
 `user_version`. A released migration is never edited. Pending ones run in a single transaction.
-Before an existing database is upgraded, a copy is written to `ascend.db.before-vN`.
+Before an existing database is upgraded, a copy is written to `ascend.db.before-vN`. Phase 8 adds
+the fifth entry (schema version 5): `recurrence_days` and `recurrence_until` on `tasks`.
 
 **Tables.** `settings`, `categories`, `tasks`, `subtasks`, `task_completions`, `activity_logs`,
 `reminders`, `notification_logs`. Later phases add their own (projects in Phase 4, habits in Phase 5).
@@ -92,6 +93,11 @@ A timed task is overdue once its time has passed; an untimed one once its day ha
 - Monthly tasks remember their day of the month: 31 January is followed by the end of February, then
   31 March.
 - Reopening a task withdraws its successor if the successor has not been changed.
+- A weekly task can repeat on chosen weekdays (`recurrence_days`, a bit mask with bit 0 = Sunday).
+  With an interval of 2 or more, the weeks are counted from the week of the due date, Monday first.
+- An optional end date (`recurrence_until`) stops the series: when the next date would be after it,
+  no successor is created. The rule lives in `shared/recurrence.ts`, which the editor also uses to
+  preview the next dates.
 
 ## Reminders
 
@@ -124,6 +130,40 @@ Calendar events are derived in the renderer from tasks and their reminders (`cal
 nothing about them is stored. Dates are local day keys, so a deadline never changes day. The view,
 date and visible layers are held in memory only. Milestone deadlines are added the same way, from the
 projects snapshot, as a third layer.
+
+**Moving deadlines.** A deadline chip can be dragged to another day, or moved with Alt and the arrow
+keys (one day left or right, one week up or down). Both call `useTasks.reschedule`, which saves the
+task through the normal update path, so reminders that count from the due date follow it. The chip is
+highlighted for a moment and a toast offers Undo. Done tasks, reminders, milestones and habit days
+cannot be moved.
+
+## Search and quick actions
+
+`SearchService` (main process) runs one parameterised `LIKE` query for each of tasks (title,
+description and subtasks), projects, goals, milestones and habits. Every word must match; titles that
+start with the query rank first, finished and archived items rank last, and each kind returns at most
+six results. `%` and `_` in the query are treated as plain characters. Deleted tasks are not found.
+The palette waits 150 ms after typing, asks `search.query`, and ignores answers that arrive late.
+Choosing a result opens it where it lives; quick actions are plain commands in
+`features/search/commands.ts`. Overlays (palette and shortcut help) are held in `stores/overlays.ts`
+so any shortcut, command or button can open them.
+
+## Accessibility
+
+- A skip link, a labelled `main`, and focus moved to the page title after each navigation.
+- Dialogs trap focus, close on Escape and return focus. Dialog headers and footers are plain
+  elements, so they are not announced as page landmarks.
+- The task list can be walked with the arrow keys, Home and End; calendar chips have a keyboard
+  alternative to dragging.
+- Toasts are `status` or `alert` regions; repeated messages become a count instead of a stack.
+- `axe-core` runs in the component tests over every main page and over the search, shortcut and task
+  dialogs. Colour contrast needs a real layout engine and is not part of that check.
+- Animations are short and are reduced to nothing when the system asks for reduced motion.
+
+## Performance
+
+Analytics (with Recharts) and Backup load when first opened, so the first download no longer carries
+the charting library. Task rows are memoised and the list renders 100 tasks at a time.
 
 ## Goals, projects and milestones
 
@@ -262,4 +302,5 @@ works under Node (tests) and Electron, and `npmRebuild` is off.
 dependency added later that really needs its install script must be rebuilt by name with
 `npm rebuild <name> --ignore-scripts=false`.
 
-Forms use React Hook Form with the shared Zod schemas. Recharts is added with analytics in Phase 6.
+Forms use React Hook Form with the shared Zod schemas. Recharts is added with analytics in Phase 6. `axe-core` (development only) checks accessibility in
+the component tests.

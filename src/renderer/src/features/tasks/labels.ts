@@ -1,10 +1,4 @@
-import type {
-  ActivityAction,
-  CategoryColor,
-  Priority,
-  Recurrence,
-  TaskStatus,
-} from '../../../../shared/tasks';
+import type { ActivityAction, CategoryColor, Priority, TaskStatus } from '../../../../shared/tasks';
 import { formatDateTime } from '../../lib/datetime';
 
 export const PRIORITY_LABELS: Record<Priority, string> = {
@@ -49,9 +43,6 @@ export const COLOR_VALUES: Record<CategoryColor, string> = {
   slate: '#8a93a8',
 };
 
-export function describeRecurrence({ frequency, interval }: Recurrence): string {
-  const unit = { daily: 'day', weekly: 'week', monthly: 'month' }[frequency];
-  return interval === 1 ? `Every ${unit}` : `Every ${interval} ${unit}s`;
-}
+export { describeRecurrence } from '../../../../shared/recurrence';
 
 export const formatTimestamp = (timestamp: string) => formatDateTime(new Date(timestamp));
