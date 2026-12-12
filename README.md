@@ -3,8 +3,9 @@
 An offline-first personal productivity and life management app for Windows. No account, no cloud
 service, no telemetry.
 
-**Status:** Phase 7 of 10. Tasks, a calendar, Windows reminders, goals and projects, habits,
-analytics, desktop integration and backup and restore work, stored in a local SQLite database.
+**Status:** Phase 8 of 10. Tasks, a calendar, Windows reminders, goals and projects, habits,
+analytics, desktop integration, backup and restore, and search and keyboard polish work, stored in a
+local SQLite database.
 
 ## What works now
 
@@ -29,6 +30,15 @@ analytics, desktop integration and backup and restore work, stored in a local SQ
   health checks and exportable database information
 - Desktop integration: minimise to the tray, start with Windows, a system-wide quick-add shortcut,
   remembered window position, and notification choices (on or off, hide task names)
+- Search everything with Ctrl K: tasks (including subtasks and descriptions), projects, milestones,
+  goals and habits, plus pages and quick actions (new project, goal or habit, today on the calendar,
+  create a backup now, keyboard shortcuts). Ctrl / lists every shortcut
+- Repeat a task on chosen weekdays, with an optional end date and a preview of the next dates
+- Calendar: drag a deadline to another day or move it with Alt and the arrow keys, with Undo; add a
+  task straight onto a day
+- Arrow-key movement through the task list, a skip link, and focus that follows page changes
+- Project templates you can duplicate (built in or your own), rename and describe, with a milestone
+  preview showing days, checklists and dependencies
 - Dark, light and system themes, five accent colours, and 12 or 24-hour time and date formats
 
 ## Reminders and the PC being off

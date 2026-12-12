@@ -61,14 +61,14 @@ export function GoalDialog({ goal, onClose }: { goal: Goal | null; onClose: () =
     <>
       <Dialog label={goal ? 'Edit goal' : 'New goal'} onClose={onClose} className="max-w-lg">
         <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col">
-          <header className="border-b border-line px-5 py-3">
+          <div className="border-b border-line px-5 py-3">
             <h2 className="font-display text-base font-semibold">
               {goal ? 'Edit goal' : 'New goal'}
             </h2>
             <p className="mt-0.5 text-xs text-muted">
               A goal is something larger you are working toward. Projects sit underneath it.
             </p>
-          </header>
+          </div>
           <div className="flex flex-col gap-4 px-5 py-4">
             <Field label="Title" error={errors.title?.message}>
               {(props) => (
@@ -123,7 +123,7 @@ export function GoalDialog({ goal, onClose }: { goal: Goal | null; onClose: () =
               </div>
             </div>
           </div>
-          <footer className="flex items-center gap-2 border-t border-line px-5 py-3">
+          <div className="flex items-center gap-2 border-t border-line px-5 py-3">
             {goal && (
               <Button variant="danger" onClick={() => setConfirming(true)}>
                 Delete
@@ -134,7 +134,7 @@ export function GoalDialog({ goal, onClose }: { goal: Goal | null; onClose: () =
             <Button type="submit" variant="primary" disabled={isSubmitting}>
               {goal ? 'Save changes' : 'Add goal'}
             </Button>
-          </footer>
+          </div>
         </form>
       </Dialog>
       {confirming && goal && (

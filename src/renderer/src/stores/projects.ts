@@ -37,6 +37,8 @@ interface ProjectState {
   moveMilestone: (project: Project, id: string, direction: -1 | 1) => Promise<boolean>;
   toggleChecklistItem: (itemId: string, done: boolean) => Promise<boolean>;
   saveTemplate: (projectId: string, name: string, description: string) => Promise<boolean>;
+  updateTemplate: (id: string, name: string, description: string) => Promise<boolean>;
+  duplicateTemplate: (template: ProjectTemplate) => Promise<boolean>;
   deleteTemplate: (template: ProjectTemplate) => Promise<boolean>;
   createFromTemplate: (request: {
     templateId: string;
@@ -240,6 +242,30 @@ export const useProjects = create<ProjectState>((set, get) => {
         'Template not saved',
       );
       if (result) push().push({ tone: 'success', title: 'Template saved', detail: name });
+      return result !== null;
+    },
+
+    updateTemplate: async (id, name, description) => {
+      const result = await change(
+        () => window.ascend.templates.update(id, name, description),
+        'Template not saved',
+      );
+      if (result) push().push({ tone: 'success', title: 'Template saved', detail: name });
+      return result !== null;
+    },
+
+    duplicateTemplate: async (template) => {
+      const result = await change(
+        () => window.ascend.templates.duplicate(template.id),
+        'Template not duplicated',
+      );
+      if (result) {
+        push().push({
+          tone: 'success',
+          title: 'Template duplicated',
+          detail: 'The copy is yours to rename.',
+        });
+      }
       return result !== null;
     },
 

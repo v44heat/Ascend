@@ -140,6 +140,28 @@
   }
 }
 
+@keyframes chip-moved {
+  0% {
+    box-shadow: 0 0 0 0 var(--accent-ink);
+  }
+  35% {
+    box-shadow: 0 0 0 3px var(--accent-ink);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+.chip-moved {
+  animation: chip-moved 1.4s ease-out;
+}
+
+@keyframes toast-exit {
+  to {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+
 @keyframes page-enter {
   from {
     opacity: 0;

@@ -11,11 +11,23 @@ const ICONS = {
 function ToastItem({ toast }: { toast: Toast }) {
   const dismiss = useToasts((state) => state.dismiss);
   const [paused, setPaused] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  // Play the exit animation, then remove the message.
+  const close = () => {
+    setLeaving(true);
+    window.setTimeout(() => dismiss(toast.id), 160);
+  };
 
   // Errors stay until dismissed; other messages leave on their own unless being read.
   useEffect(() => {
     if (paused || toast.tone === 'error') return;
-    const timer = window.setTimeout(() => dismiss(toast.id), toast.action ? 8000 : 4000);
+    const timer = window.setTimeout(
+      () => {
+        setLeaving(true);
+        window.setTimeout(() => dismiss(toast.id), 160);
+      },
+      toast.action ? 8000 : 4000,
+    );
     return () => window.clearTimeout(timer);
   }, [paused, toast, dismiss]);
 
@@ -24,17 +36,28 @@ function ToastItem({ toast }: { toast: Toast }) {
       role={toast.tone === 'error' ? 'alert' : 'status'}
       onPointerEnter={() => setPaused(true)}
       onPointerLeave={() => setPaused(false)}
-      className="pointer-events-auto flex w-80 items-start gap-3 rounded-xl border border-line-strong bg-surface p-3 shadow-pop pop-enter"
+      className="pointer-events-auto flex w-80 items-start gap-3 rounded-xl border border-line-strong bg-surface p-3 shadow-pop"
+      data-leaving={leaving || undefined}
+      style={{
+        animation: `${leaving ? 'toast-exit 160ms ease-in forwards' : 'pop-enter 160ms ease-out'}`,
+      }}
     >
       <span className="mt-0.5">{ICONS[toast.tone]}</span>
       <div className="min-w-0 flex-1">
-        <p className="text-[13px] font-medium">{toast.title}</p>
+        <p className="text-[13px] font-medium">
+          {toast.title}
+          {toast.count > 1 && (
+            <span className="ml-2 rounded-full bg-raised px-1.5 py-0.5 text-xs text-muted tabular-nums">
+              ×{toast.count}
+            </span>
+          )}
+        </p>
         {toast.detail && <p className="mt-0.5 text-[13px] text-muted">{toast.detail}</p>}
         {toast.action && (
           <button
             type="button"
             onClick={() => {
-              dismiss(toast.id);
+              close();
               toast.action?.run();
             }}
             className="mt-1 text-[13px] font-semibold text-accent-ink hover:underline"
@@ -46,7 +69,7 @@ function ToastItem({ toast }: { toast: Toast }) {
       <button
         type="button"
         aria-label="Dismiss message"
-        onClick={() => dismiss(toast.id)}
+        onClick={close}
         className="rounded p-0.5 text-faint hover:text-ink"
       >
         <X size={14} aria-hidden />

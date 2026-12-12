@@ -52,6 +52,7 @@ test('runs securely and keeps preferences across a restart', async () => {
       'platform',
       'projects',
       'reminders',
+      'search',
       'settings',
       'tasks',
       'templates',
@@ -502,4 +503,34 @@ test('fires a reminder from the background after the window is closed', async ()
     result.data.history.find((entry) => entry.taskTitle === 'Background reminder')?.event,
   );
   await app.evaluate(({ app: electronApp }) => electronApp.exit(0));
+});
+
+test('searches real records from the palette and repeats on chosen weekdays', async () => {
+  const app = await launch();
+  const page = await app.firstWindow();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+  await page.keyboard.press('Control+n');
+  const editor = page.getByRole('dialog', { name: 'New task' });
+  await editor.getByLabel('Title').fill('Quarterly tax filing');
+  await editor.getByLabel('Due date').fill('2031-01-06');
+  await editor.getByLabel('Repeat').selectOption('weekly');
+  await editor.getByRole('button', { name: 'Monday' }).click();
+  await editor.getByRole('button', { name: 'Thursday' }).click();
+  await expect(editor.getByText(/Every week on Mon, Thu/)).toBeVisible();
+  await page.keyboard.press('Control+Enter');
+  await expect(editor).toBeHidden();
+
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox').fill('tax');
+  const option = page.getByRole('option', { name: /Quarterly tax filing/ });
+  await expect(option).toBeVisible();
+  await page.keyboard.press('Enter');
+  const reopened = page.getByRole('dialog', { name: 'Edit task' });
+  await expect(reopened.getByLabel('Title')).toHaveValue('Quarterly tax filing');
+  await expect(reopened.getByRole('button', { name: 'Thursday' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await app.close();
 });

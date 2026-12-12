@@ -4,7 +4,9 @@ import { useHabitView } from '../../stores/habitView';
 import { useNavigation } from '../../stores/navigation';
 import { useProjectView } from '../../stores/projectView';
 import { useTaskView } from '../../stores/taskView';
+import { useCalendar } from '../../stores/calendar';
 import type { CalendarEvent, EventKind } from './events';
+import { shiftDeadline, TASK_MIME } from './reschedule';
 
 export const KIND_STYLES: Record<
   EventKind,
@@ -48,6 +50,8 @@ export function EventChip({
   const openProject = useProjectView((state) => state.open);
   const openHabit = useHabitView((state) => state.open);
   const navigate = useNavigation((state) => state.navigate);
+  const moved = useCalendar((state) => state.moved === event.taskId && event.kind === 'deadline');
+  const movable = event.kind === 'deadline' && event.taskId !== null && !event.done;
   const style = KIND_STYLES[event.kind];
   const Icon = style.icon;
   const overdue = event.overdue && (event.kind === 'deadline' || event.kind === 'milestone');
@@ -70,12 +74,32 @@ export function EventChip({
           navigate('projects');
         }
       }}
-      aria-label={`${event.title}. ${detail}`}
+      data-event={event.id}
+      draggable={movable}
+      onDragStart={(drag) => {
+        if (!event.taskId) return;
+        drag.dataTransfer.setData(TASK_MIME, event.taskId);
+        drag.dataTransfer.setData('text/plain', event.title);
+        drag.dataTransfer.effectAllowed = 'move';
+      }}
+      onKeyDown={(key) => {
+        if (!movable || !event.taskId || !key.altKey || key.ctrlKey || key.metaKey) return;
+        const days = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[key.key];
+        if (!days) return;
+        key.preventDefault();
+        void shiftDeadline(event.taskId, days);
+      }}
+      aria-keyshortcuts={
+        movable ? 'Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown' : undefined
+      }
+      aria-label={`${event.title}. ${detail}${movable ? '. Press Alt with an arrow key to move it.' : ''}`}
       title={`${event.title} · ${detail}`}
       className={cn(
         'flex h-6 w-full min-w-0 items-center gap-1 rounded-md border-l-2 px-1.5 text-left text-xs transition-[filter] hover:brightness-110',
         overdue ? 'border-danger bg-danger-soft text-danger' : style.chip,
         event.done && 'opacity-60',
+        movable && 'cursor-grab active:cursor-grabbing',
+        moved && 'chip-moved',
       )}
     >
       <Icon size={11} aria-hidden className="shrink-0" />

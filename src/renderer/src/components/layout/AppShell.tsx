@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { CommandPalette } from '../../features/search/CommandPalette';
+import { ShortcutsDialog } from '../../features/search/ShortcutsDialog';
 import { TaskEditor } from '../../features/tasks/TaskEditor';
 import { useShortcuts } from '../../lib/useShortcuts';
 import { useNavigation } from '../../stores/navigation';
+import { useOverlays } from '../../stores/overlays';
+import { PAGES } from '../../navigation';
 import { useSettings } from '../../stores/settings';
 import { useTaskView } from '../../stores/taskView';
 import { useHabits } from '../../stores/habits';
@@ -15,9 +18,20 @@ import { Sidebar } from './Sidebar';
 
 export function AppShell() {
   const page = useNavigation((state) => state.page);
-  const [searching, setSearching] = useState(false);
-  const toggleSearch = useCallback(() => setSearching((value) => !value), []);
-  useShortcuts(toggleSearch);
+  const searching = useOverlays((state) => state.searching);
+  const helping = useOverlays((state) => state.helping);
+  useShortcuts();
+  const firstPage = useRef(true);
+  const pageLabel = PAGES.find((item) => item.id === page)?.label ?? '';
+  // After a page change, move focus to the page so keyboard and screen reader users start there.
+  useEffect(() => {
+    if (firstPage.current) {
+      firstPage.current = false;
+      return;
+    }
+    if (!document.querySelector('[aria-modal="true"]'))
+      document.getElementById('page-title')?.focus();
+  }, [page]);
   const loadTasks = useTasks((state) => state.load);
   useEffect(() => void loadTasks(), [loadTasks]);
   const loadProjects = useProjects((state) => state.load);
@@ -50,18 +64,34 @@ export function AppShell() {
 
   return (
     <div className="flex min-h-0 flex-1">
+      <a
+        href="#main"
+        onClick={(event) => {
+          event.preventDefault();
+          document.getElementById('page-title')?.focus();
+        }}
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-accent focus:px-3 focus:py-2 focus:text-[13px] focus:font-semibold focus:text-white"
+      >
+        Skip to content
+      </a>
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
-        <Header onSearch={toggleSearch} />
+        <Header onSearch={() => useOverlays.getState().toggleSearch()} />
         {/* Keyed by page so each page starts at the top and fades in. */}
-        <main key={`${page}-${formats}`} className="min-h-0 flex-1 overflow-y-auto">
+        <main
+          id="main"
+          key={`${page}-${formats}`}
+          aria-label={pageLabel}
+          className="min-h-0 flex-1 overflow-y-auto"
+        >
           <div className="mx-auto w-full max-w-6xl p-6 page-enter">
             <PageContent page={page} />
           </div>
         </main>
       </div>
       <TaskEditor />
-      {searching && <CommandPalette onClose={() => setSearching(false)} />}
+      {searching && <CommandPalette onClose={() => useOverlays.getState().closeSearch()} />}
+      {helping && <ShortcutsDialog onClose={() => useOverlays.getState().setHelping(false)} />}
     </div>
   );
 }

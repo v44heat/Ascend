@@ -1,7 +1,12 @@
-import { LayoutTemplate, Trash2 } from 'lucide-react';
+import { Copy, LayoutTemplate, Pencil, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { isDateKey, toDateKey } from '../../../../shared/dates';
-import { PROJECT_LIMITS, type Project, type ProjectTemplate } from '../../../../shared/projects';
+import {
+  PROJECT_LIMITS,
+  type Project,
+  type ProjectTemplate,
+  type TemplateMilestone,
+} from '../../../../shared/projects';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
@@ -10,6 +15,21 @@ import { Field, Input, Select, TextArea } from '../../components/ui/Field';
 import { IconButton } from '../../components/ui/IconButton';
 import { cn } from '../../lib/cn';
 import { useProjects } from '../../stores/projects';
+
+/** A short summary of what a template milestone brings, shown in the preview. */
+function milestoneFacts(milestone: TemplateMilestone): string {
+  const facts: string[] = [];
+  if (milestone.offsetDays !== null) facts.push(`day ${milestone.offsetDays}`);
+  if (milestone.checklist.length > 0) {
+    facts.push(
+      `${milestone.checklist.length} checklist item${milestone.checklist.length === 1 ? '' : 's'}`,
+    );
+  }
+  if (milestone.dependsOn.length > 0) {
+    facts.push(`after ${milestone.dependsOn.map((position) => position + 1).join(', ')}`);
+  }
+  return facts.length > 0 ? `· ${facts.join(' · ')}` : '';
+}
 
 /** Pick a template, name the project and choose when it starts. */
 export function TemplatePicker({
@@ -25,6 +45,7 @@ export function TemplatePicker({
   const goals = useProjects((state) => state.goals);
   const create = useProjects((state) => state.createFromTemplate);
   const remove = useProjects((state) => state.deleteTemplate);
+  const duplicate = useProjects((state) => state.duplicateTemplate);
   const [selectedId, setSelectedId] = useState(templates[0]?.id ?? '');
   const [title, setTitle] = useState('');
   const [goal, setGoal] = useState(goalId ?? '');
@@ -32,9 +53,18 @@ export function TemplatePicker({
   const [dated, setDated] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [doomed, setDoomed] = useState<ProjectTemplate | null>(null);
+  const [editing, setEditing] = useState<ProjectTemplate | null>(null);
   const [busy, setBusy] = useState(false);
 
   const selected = templates.find((template) => template.id === selectedId);
+
+  const copy = async (template: ProjectTemplate) => {
+    const known = new Set(templates.map((item) => item.id));
+    if (!(await duplicate(template))) return;
+    // Select the new copy so it can be renamed or used straight away.
+    const added = useProjects.getState().templates.find((item) => !known.has(item.id));
+    if (added) setSelectedId(added.id);
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -62,13 +92,13 @@ export function TemplatePicker({
     <>
       <Dialog label="New project from a template" onClose={onClose} className="max-w-2xl">
         <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col">
-          <header className="border-b border-line px-5 py-3">
+          <div className="border-b border-line px-5 py-3">
             <h2 className="font-display text-base font-semibold">New project from a template</h2>
             <p className="mt-0.5 text-xs text-muted">
               A template brings its milestones, checklists and dependencies. Nothing starts
               completed.
             </p>
-          </header>
+          </div>
           <div className="grid gap-0 sm:grid-cols-[15rem_1fr]">
             <ul
               aria-label="Templates"
@@ -93,12 +123,24 @@ export function TemplatePicker({
                       {template.builtin ? '' : ' · yours'}
                     </span>
                   </button>
+                  <IconButton
+                    label={`Duplicate template ${template.name}`}
+                    icon={Copy}
+                    onClick={() => void copy(template)}
+                  />
                   {!template.builtin && (
-                    <IconButton
-                      label={`Remove template ${template.name}`}
-                      icon={Trash2}
-                      onClick={() => setDoomed(template)}
-                    />
+                    <>
+                      <IconButton
+                        label={`Edit template ${template.name}`}
+                        icon={Pencil}
+                        onClick={() => setEditing(template)}
+                      />
+                      <IconButton
+                        label={`Remove template ${template.name}`}
+                        icon={Trash2}
+                        onClick={() => setDoomed(template)}
+                      />
+                    </>
                   )}
                 </li>
               ))}
@@ -115,9 +157,15 @@ export function TemplatePicker({
                   {selected.description && (
                     <p className="mt-0.5 text-xs text-muted">{selected.description}</p>
                   )}
-                  <ol className="mt-2 flex list-decimal flex-col gap-0.5 pl-5 text-xs text-muted">
+                  <ol
+                    aria-label="Milestones in this template"
+                    className="mt-2 flex max-h-40 list-decimal flex-col gap-1 overflow-y-auto pl-5 text-xs text-muted"
+                  >
                     {selected.milestones.map((milestone, index) => (
-                      <li key={index}>{milestone.title}</li>
+                      <li key={index}>
+                        <span className="text-ink">{milestone.title}</span>
+                        <span className="ml-1.5 text-faint">{milestoneFacts(milestone)}</span>
+                      </li>
                     ))}
                   </ol>
                 </div>
@@ -178,15 +226,16 @@ export function TemplatePicker({
               )}
             </div>
           </div>
-          <footer className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">
+          <div className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">
             <Button onClick={onClose}>Cancel</Button>
             <Button type="submit" variant="primary" disabled={busy}>
               <LayoutTemplate size={14} aria-hidden />
               Create project
             </Button>
-          </footer>
+          </div>
         </form>
       </Dialog>
+      {editing && <EditTemplateDialog template={editing} onClose={() => setEditing(null)} />}
       {doomed && (
         <ConfirmDialog
           title="Remove this template?"
@@ -236,13 +285,13 @@ export function SaveTemplateDialog({
   return (
     <Dialog label="Save as template" onClose={onClose}>
       <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col">
-        <header className="border-b border-line px-5 py-3">
+        <div className="border-b border-line px-5 py-3">
           <h2 className="font-display text-base font-semibold">Save as template</h2>
           <p className="mt-0.5 text-xs text-muted">
             Keeps the milestones, checklists, weights and dependencies. Deadlines are saved as days
             after the start date. Progress, notes and links are not copied.
           </p>
-        </header>
+        </div>
         <div className="flex flex-col gap-3 px-5 py-4">
           <Field label="Template name" error={error ?? undefined}>
             {(props) => (
@@ -267,12 +316,82 @@ export function SaveTemplateDialog({
             )}
           </Field>
         </div>
-        <footer className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">
+        <div className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">
           <Button onClick={onClose}>Cancel</Button>
           <Button type="submit" variant="primary" disabled={busy}>
             Save template
           </Button>
-        </footer>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/** Rename a template you saved, or change its description. */
+export function EditTemplateDialog({
+  template,
+  onClose,
+}: {
+  template: ProjectTemplate;
+  onClose: () => void;
+}) {
+  const update = useProjects((state) => state.updateTemplate);
+  const [name, setName] = useState(template.name);
+  const [description, setDescription] = useState(template.description);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const trimmed = name.trim();
+    if (!trimmed) return setError('Enter a name.');
+    if (trimmed.length > PROJECT_LIMITS.templateName) return setError('Keep the name shorter.');
+    setError(null);
+    setBusy(true);
+    const saved = await update(template.id, trimmed, description);
+    setBusy(false);
+    if (saved) onClose();
+  };
+
+  return (
+    <Dialog label="Edit template" onClose={onClose}>
+      <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col">
+        <div className="border-b border-line px-5 py-3">
+          <h2 className="font-display text-base font-semibold">Edit template</h2>
+          <p className="mt-0.5 text-xs text-muted">
+            Projects already made from it are not affected.
+          </p>
+        </div>
+        <div className="flex flex-col gap-3 px-5 py-4">
+          <Field label="Template name" error={error ?? undefined}>
+            {(props) => (
+              <Input
+                {...props}
+                data-autofocus
+                value={name}
+                maxLength={PROJECT_LIMITS.templateName}
+                onChange={(event) => setName(event.target.value)}
+              />
+            )}
+          </Field>
+          <Field label="Description">
+            {(props) => (
+              <TextArea
+                {...props}
+                rows={2}
+                value={description}
+                maxLength={PROJECT_LIMITS.description}
+                onChange={(event) => setDescription(event.target.value)}
+              />
+            )}
+          </Field>
+        </div>
+        <div className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">
+          <Button onClick={onClose}>Cancel</Button>
+          <Button type="submit" variant="primary" disabled={busy}>
+            Save changes
+          </Button>
+        </div>
       </form>
     </Dialog>
   );

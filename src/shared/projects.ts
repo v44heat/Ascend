@@ -338,6 +338,12 @@ export const useTemplateSchema = z.strictObject({
 
 export const templateIdSchema = z.string().min(1).max(100);
 
+export const updateTemplateSchema = z.strictObject({
+  id: templateIdSchema,
+  name: templateNameSchema,
+  description: z.string().max(PROJECT_LIMITS.description),
+});
+
 export interface OpenLinkResult {
   opened: boolean;
 }

@@ -12,7 +12,11 @@ export function Header({ onSearch }: { onSearch: () => void }) {
 
   return (
     <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line px-6">
-      <h1 className="min-w-0 flex-1 truncate font-display text-[17px] font-semibold">
+      <h1
+        id="page-title"
+        tabIndex={-1}
+        className="min-w-0 flex-1 truncate font-display text-[17px] font-semibold outline-none"
+      >
         {getPage(page).label}
       </h1>
       <button

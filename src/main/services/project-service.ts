@@ -399,6 +399,65 @@ export class ProjectService {
     });
   }
 
+  /** Renames a saved template or changes its description. Built-in templates stay as shipped. */
+  updateTemplate(id: string, name: string, description: string): ProjectTemplate[] {
+    return this.transaction(() => {
+      if (BUILTIN_TEMPLATES.some((template) => template.id === id)) {
+        throw new AppError('CONFLICT', 'Built-in templates cannot be changed. Duplicate it first.');
+      }
+      const row = this.repository.findTemplate(id);
+      const structure = row ? this.parseStructure(row.structure) : null;
+      if (!row || !structure) throw new AppError('NOT_FOUND', 'That template no longer exists.');
+      this.assertTemplateNameFree(name, id);
+      this.repository.replaceTemplate(
+        id,
+        name,
+        templateStructureSchema.parse({ ...structure, description }),
+        this.timestamp(),
+      );
+      return this.templates();
+    });
+  }
+
+  /** Saves a copy, built in or not, as your own template that can then be edited. */
+  duplicateTemplate(id: string): ProjectTemplate[] {
+    return this.transaction(() => {
+      const source = this.templates().find((template) => template.id === id);
+      if (!source) throw new AppError('NOT_FOUND', 'That template no longer exists.');
+      const suffix = ' (copy)';
+      const base = source.name.slice(0, PROJECT_LIMITS.templateName - suffix.length - 3);
+      let name = `${base}${suffix}`;
+      for (let number = 2; this.isTemplateNameTaken(name); number += 1) {
+        name = `${base} (copy ${number})`;
+      }
+      const { description, weighted, milestones } = source;
+      this.repository.insertTemplate(
+        randomUUID(),
+        name,
+        templateStructureSchema.parse({ description, weighted, milestones }),
+        this.timestamp(),
+      );
+      return this.templates();
+    });
+  }
+
+  private isTemplateNameTaken(name: string, exceptId?: string): boolean {
+    const builtin = BUILTIN_TEMPLATES.some(
+      (template) => template.name.toLowerCase() === name.toLowerCase(),
+    );
+    if (builtin) return true;
+    const row = this.repository
+      .listTemplates()
+      .find((item) => item.name.toLowerCase() === name.toLowerCase());
+    return row !== undefined && row.id !== exceptId;
+  }
+
+  private assertTemplateNameFree(name: string, exceptId?: string): void {
+    if (this.isTemplateNameTaken(name, exceptId)) {
+      throw new AppError('CONFLICT', `A template called “${name}” already exists.`);
+    }
+  }
+
   deleteTemplate(id: string): ProjectTemplate[] {
     return this.transaction(() => {
       if (BUILTIN_TEMPLATES.some((template) => template.id === id)) {

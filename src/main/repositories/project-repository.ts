@@ -517,6 +517,12 @@ export class ProjectRepository {
       .run(id, name, JSON.stringify(structure), at, at);
   }
 
+  replaceTemplate(id: string, name: string, structure: TemplateStructure, at: string) {
+    return this.db
+      .prepare('UPDATE project_templates SET name = ?, structure = ?, updated_at = ? WHERE id = ?')
+      .run(name, JSON.stringify(structure), at, id).changes;
+  }
+
   deleteTemplate(id: string) {
     return this.db.prepare('DELETE FROM project_templates WHERE id = ?').run(id).changes;
   }

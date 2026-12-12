@@ -1,5 +1,5 @@
 import { ListChecks, SearchX } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type KeyboardEvent } from 'react';
 import type { Task } from '../../../../shared/tasks';
 import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
@@ -16,6 +16,26 @@ import { TaskRow } from './TaskRow';
 import { TaskToolbar } from './TaskToolbar';
 
 const PAGE_SIZE = 100;
+
+/** Up and Down move focus from task to task, wherever focus is inside a row. */
+function moveBetweenTasks(event: KeyboardEvent<HTMLUListElement>) {
+  const step = { ArrowDown: 1, ArrowUp: -1, Home: 0, End: 0 }[event.key];
+  if (step === undefined || event.altKey || event.ctrlKey || event.metaKey) return;
+  const target = event.target as HTMLElement;
+  if (target.closest('input, select, textarea')) return;
+  const row = target.closest('li');
+  if (!row || row.parentElement !== event.currentTarget) return;
+  const rows = [...event.currentTarget.children] as HTMLElement[];
+  const from = rows.indexOf(row);
+  const to =
+    event.key === 'Home'
+      ? 0
+      : event.key === 'End'
+        ? rows.length - 1
+        : Math.min(Math.max(from + step, 0), rows.length - 1);
+  event.preventDefault();
+  rows[to]?.querySelector<HTMLElement>('[data-task-open]')?.focus();
+}
 
 function TaskContent() {
   const now = useNow();
@@ -63,9 +83,16 @@ function TaskContent() {
           <EmptyState
             icon={SearchX}
             title="No tasks here"
-            action={<Button onClick={clearFilters}>Clear filters</Button>}
+            action={
+              <span className="flex gap-2">
+                <Button onClick={clearFilters}>Clear filters</Button>
+                <Button variant="primary" onClick={() => openEditor(null)}>
+                  New task
+                </Button>
+              </span>
+            }
           >
-            Nothing matches this view and these filters.
+            Nothing matches this view and these filters. Clear them, or add a task with Ctrl N.
           </EmptyState>
         </div>
       );
@@ -74,6 +101,7 @@ function TaskContent() {
       <>
         <ul
           aria-label="Tasks"
+          onKeyDown={moveBetweenTasks}
           className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card"
         >
           {visible.slice(0, limit).map((task) => (

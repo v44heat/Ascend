@@ -9,7 +9,9 @@ export function TitleBar() {
       className="flex shrink-0 items-center gap-2 bg-chrome px-3.5 drag-region"
     >
       <Mark size={16} />
-      <span className="text-xs font-medium text-muted">ASCEND</span>
+      <span aria-hidden className="text-xs font-medium text-muted">
+        ASCEND
+      </span>
     </div>
   );
 }

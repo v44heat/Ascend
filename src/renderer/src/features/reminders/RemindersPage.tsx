@@ -268,7 +268,10 @@ export function RemindersPage() {
 
       <div className="flex min-w-0 flex-col gap-4">
         <Preferences />
-        <aside className="flex gap-3 rounded-xl border border-line bg-surface p-4 text-[13px] text-muted">
+        <aside
+          aria-label="About reminders"
+          className="flex gap-3 rounded-xl border border-line bg-surface p-4 text-[13px] text-muted"
+        >
           <MoonStar size={16} className="mt-0.5 shrink-0 text-faint" aria-hidden />
           <div className="flex flex-col gap-2">
             <p>

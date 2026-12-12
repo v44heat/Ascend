@@ -113,14 +113,14 @@ export function HabitDialog({
     <>
       <Dialog label={habit ? 'Edit habit' : 'New habit'} onClose={onClose} className="max-w-lg">
         <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col">
-          <header className="border-b border-line px-5 py-3">
+          <div className="border-b border-line px-5 py-3">
             <h2 className="font-display text-base font-semibold">
               {habit ? 'Edit habit' : 'New habit'}
             </h2>
             <p className="mt-0.5 text-xs text-muted">
               A day you do not check in is just recorded as not done. It never becomes a task.
             </p>
-          </header>
+          </div>
           <div className="flex flex-col gap-4 px-5 py-4">
             <Field label="Name" error={errors.name?.message}>
               {(props) => (
@@ -244,7 +244,7 @@ export function HabitDialog({
               </Field>
             </div>
           </div>
-          <footer className="flex items-center gap-2 border-t border-line px-5 py-3">
+          <div className="flex items-center gap-2 border-t border-line px-5 py-3">
             {habit && (
               <Button variant="danger" onClick={() => setConfirming(true)}>
                 Delete
@@ -255,7 +255,7 @@ export function HabitDialog({
             <Button type="submit" variant="primary" disabled={isSubmitting}>
               {habit ? 'Save changes' : 'Add habit'}
             </Button>
-          </footer>
+          </div>
         </form>
       </Dialog>
       {confirming && habit && (

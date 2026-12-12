@@ -20,6 +20,7 @@ import type {
   RestoreStarted,
   SavedFile,
 } from './backup';
+import type { SearchResult } from './search';
 import type { Settings, SettingsPatch } from './settings';
 import type {
   ActivityEntry,
@@ -39,6 +40,7 @@ export const IPC = {
   settingsReset: 'settings:reset',
   appGetInfo: 'app:get-info',
   desktopStatus: 'desktop:status',
+  searchQuery: 'search:query',
   backupList: 'backup:list',
   backupCreate: 'backup:create',
   backupSaveCopy: 'backup:save-copy',
@@ -84,6 +86,8 @@ export const IPC = {
   checklistToggle: 'milestones:toggle-checklist',
   templatesSave: 'templates:save',
   templatesDelete: 'templates:delete',
+  templatesUpdate: 'templates:update',
+  templatesDuplicate: 'templates:duplicate',
   templatesUse: 'templates:use',
   linksOpen: 'links:open',
   linksChooseFile: 'links:choose-file',
@@ -148,6 +152,10 @@ export interface AscendApi {
   };
   desktop: {
     status: () => Promise<IpcResult<DesktopStatus>>;
+  };
+  search: {
+    /** Finds tasks, projects, goals, milestones and habits matching the text. */
+    query: (text: string) => Promise<IpcResult<SearchResult[]>>;
   };
   backup: {
     list: () => Promise<IpcResult<BackupInfo[]>>;
@@ -225,6 +233,12 @@ export interface AscendApi {
       name: string,
       description: string,
     ) => Promise<IpcResult<ProjectTemplate[]>>;
+    update: (
+      id: string,
+      name: string,
+      description: string,
+    ) => Promise<IpcResult<ProjectTemplate[]>>;
+    duplicate: (id: string) => Promise<IpcResult<ProjectTemplate[]>>;
     delete: (id: string) => Promise<IpcResult<ProjectTemplate[]>>;
     createProject: (request: {
       templateId: string;

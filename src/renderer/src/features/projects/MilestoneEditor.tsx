@@ -176,13 +176,13 @@ export function MilestoneEditor({
           }}
           className="flex min-h-0 flex-1 flex-col"
         >
-          <header className="flex items-center justify-between border-b border-line px-5 py-3">
+          <div className="flex items-center justify-between border-b border-line px-5 py-3">
             <div className="min-w-0">
               <h2 className="font-display text-base font-semibold">{heading}</h2>
               <p className="truncate text-xs text-muted">{project.title}</p>
             </div>
             <IconButton label="Close" icon={X} onClick={requestClose} />
-          </header>
+          </div>
 
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
             <Field label="Title" error={errors.title?.message}>
@@ -346,13 +346,13 @@ export function MilestoneEditor({
             />
           </div>
 
-          <footer className="flex items-center gap-2 border-t border-line px-5 py-3">
+          <div className="flex items-center gap-2 border-t border-line px-5 py-3">
             <span className="ml-auto text-xs text-faint">Ctrl Enter saves</span>
             <Button onClick={requestClose}>Cancel</Button>
             <Button type="submit" variant="primary" disabled={isSubmitting}>
               {milestone ? 'Save changes' : 'Add milestone'}
             </Button>
-          </footer>
+          </div>
         </form>
       </Dialog>
 

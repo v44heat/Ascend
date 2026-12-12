@@ -1,5 +1,5 @@
 import { ChevronDown, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import type { Category, Task } from '../../../../shared/tasks';
 import { Badge } from '../../components/ui/Badge';
 import { IconButton } from '../../components/ui/IconButton';
@@ -9,7 +9,7 @@ import { useTaskView } from '../../stores/taskView';
 import { CompleteToggle } from './CompleteToggle';
 import { TaskMeta } from './TaskMeta';
 
-export function TaskRow({
+export const TaskRow = memo(function TaskRow({
   task,
   category,
   now,
@@ -35,6 +35,7 @@ export function TaskRow({
         <div className="min-w-0 flex-1">
           <button
             type="button"
+            data-task-open
             onClick={() => openEditor(task.id)}
             className="flex w-full flex-col items-start gap-1.5 rounded text-left"
           >
@@ -92,4 +93,4 @@ export function TaskRow({
       )}
     </li>
   );
-}
+});

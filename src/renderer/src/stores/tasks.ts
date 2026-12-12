@@ -8,7 +8,9 @@ import type {
   TaskInput,
   TaskStatus,
 } from '../../../shared/tasks';
+import { dateFromKey } from '../../../shared/dates';
 import { errorMessage, unwrap } from '../lib/api';
+import { formatShortDate } from '../lib/datetime';
 import { useToasts } from './toasts';
 
 interface TaskState {
@@ -20,6 +22,8 @@ interface TaskState {
   load: () => Promise<void>;
   save: (id: string | null, input: TaskInput) => Promise<boolean>;
   setStatus: (task: Task, status: TaskStatus) => Promise<boolean>;
+  /** Moves a task's deadline to another day, keeping its time. Offers Undo. */
+  reschedule: (task: Task, date: string, options?: { quiet?: boolean }) => Promise<boolean>;
   remove: (task: Task) => Promise<boolean>;
   toggleSubtask: (subtaskId: string, done: boolean) => Promise<boolean>;
   saveCategory: (id: string | null, input: CategoryInput) => Promise<boolean>;
@@ -103,6 +107,43 @@ export const useTasks = create<TaskState>((set, get) => {
           title: 'Task completed',
           detail: task.recurrence ? 'The next occurrence is on your list.' : task.title,
           action: { label: 'Undo', run: () => void get().setStatus(result.data, task.status) },
+        });
+      }
+      return result !== null;
+    },
+
+    reschedule: async (task, date, options) => {
+      const previous = task.dueDate;
+      if (!previous || previous === date) return true;
+      const input: TaskInput = {
+        title: task.title,
+        description: task.description,
+        categoryId: task.categoryId,
+        projectId: task.projectId,
+        priority: task.priority,
+        status: task.status,
+        startDate: task.startDate,
+        dueDate: date,
+        dueTime: task.dueTime,
+        recurrence: task.recurrence,
+        subtasks: task.subtasks.map(({ id, title, done }) => ({ id, title, done })),
+      };
+      const result = await change(
+        () => window.ascend.tasks.update(task.id, input),
+        'Deadline not moved',
+      );
+      if (result && !options?.quiet) {
+        push().push({
+          tone: 'success',
+          title: 'Deadline moved',
+          detail: `${task.title} is now due ${formatShortDate(dateFromKey(date))}`,
+          action: {
+            label: 'Undo',
+            run: () => {
+              const latest = get().tasks.find((item) => item.id === task.id);
+              if (latest) void get().reschedule(latest, previous, { quiet: true });
+            },
+          },
         });
       }
       return result !== null;

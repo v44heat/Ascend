@@ -32,10 +32,32 @@ const titleSchema = z
   .min(1, 'Enter a title.')
   .max(LIMITS.title, `Keep the title under ${LIMITS.title} characters.`);
 
-export const recurrenceSchema = z.strictObject({
-  frequency: z.enum(FREQUENCIES),
-  interval: z.int().min(1, 'Repeat at least every 1.').max(365, 'Use 365 or less.'),
-});
+export const recurrenceSchema = z
+  .strictObject({
+    frequency: z.enum(FREQUENCIES),
+    interval: z.int().min(1, 'Repeat at least every 1.').max(365, 'Use 365 or less.'),
+    /** Weekly only: the days of the week to repeat on, 0 (Sunday) to 6. Empty means the due date's day. */
+    weekdays: z.array(z.int().min(0).max(6)).max(7).optional(),
+    /** The last day a new occurrence may fall on. Leave out to repeat forever. */
+    until: dateSchema.nullable().optional(),
+  })
+  .superRefine((recurrence, context) => {
+    const days = recurrence.weekdays ?? [];
+    if (days.length > 0 && recurrence.frequency !== 'weekly') {
+      context.addIssue({
+        code: 'custom',
+        path: ['weekdays'],
+        message: 'Days of the week only apply to weekly tasks.',
+      });
+    }
+    if (new Set(days).size !== days.length) {
+      context.addIssue({
+        code: 'custom',
+        path: ['weekdays'],
+        message: 'Each day can be chosen once.',
+      });
+    }
+  });
 export type Recurrence = z.infer<typeof recurrenceSchema>;
 
 export const subtaskInputSchema = z.strictObject({
@@ -48,17 +70,23 @@ interface Schedule {
   startDate: string | null;
   dueDate: string | null;
   dueTime: string | null;
-  recurrence: unknown;
+  recurrence: { until?: string | null | undefined } | null;
 }
 
 /** Rules that involve more than one field. Shared by the form and the main process. */
 export function scheduleProblems(task: Schedule) {
-  const problems: { field: 'startDate' | 'dueDate' | 'dueTime'; message: string }[] = [];
+  const problems: {
+    field: 'startDate' | 'dueDate' | 'dueTime' | 'recurrence';
+    message: string;
+  }[] = [];
   if (task.dueTime && !task.dueDate) {
     problems.push({ field: 'dueDate', message: 'Add a due date to use a due time.' });
   }
   if (task.recurrence && !task.dueDate) {
     problems.push({ field: 'dueDate', message: 'A repeating task needs a due date.' });
+  }
+  if (task.recurrence?.until && task.dueDate && task.recurrence.until < task.dueDate) {
+    problems.push({ field: 'recurrence', message: 'The end date is before the due date.' });
   }
   if (task.startDate && task.dueDate && task.startDate > task.dueDate) {
     problems.push({ field: 'startDate', message: 'The start date is after the due date.' });

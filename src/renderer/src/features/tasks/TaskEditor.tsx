@@ -2,6 +2,13 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Plus, X } from 'lucide-react';
 import { useEffect, useState, type KeyboardEvent } from 'react';
 import { useFieldArray, useForm, useWatch } from 'react-hook-form';
+import { dateFromKey } from '../../../../shared/dates';
+import {
+  describeRecurrence,
+  upcomingDates,
+  WEEKDAY_NAMES,
+  WEEKDAY_SHORT,
+} from '../../../../shared/recurrence';
 import { specKey } from '../../../../shared/reminders';
 import { LIMITS, PRIORITIES, STATUSES, type Task } from '../../../../shared/tasks';
 import { Button } from '../../components/ui/Button';
@@ -9,6 +16,8 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Dialog } from '../../components/ui/Dialog';
 import { Field, Input, Select, TextArea } from '../../components/ui/Field';
 import { IconButton } from '../../components/ui/IconButton';
+import { cn } from '../../lib/cn';
+import { formatShortDate } from '../../lib/datetime';
 import { useProjects } from '../../stores/projects';
 import { useSettings } from '../../stores/settings';
 import { useTasks } from '../../stores/tasks';
@@ -20,6 +29,42 @@ import { ReminderPicker } from './ReminderPicker';
 import { TaskHistory } from './TaskHistory';
 
 const UNITS = { daily: 'days', weekly: 'weeks', monthly: 'months' };
+
+/** The next few dates a repeating task will fall on, so the rule can be checked before saving. */
+function RepeatPreview({
+  repeat,
+  interval,
+  weekdays,
+  until,
+  dueDate,
+}: {
+  repeat: Exclude<TaskFormValues['repeat'], 'none'>;
+  interval: string;
+  weekdays: number[];
+  until: string;
+  dueDate: string;
+}) {
+  const every = Number(interval);
+  if (!dueDate) {
+    return <p className="text-xs text-muted">Add a due date to see when this task repeats.</p>;
+  }
+  if (!Number.isInteger(every) || every < 1 || every > 365) return null;
+  const rule = {
+    frequency: repeat,
+    interval: every,
+    ...(repeat === 'weekly' && weekdays.length > 0 && { weekdays }),
+    ...(until && until >= dueDate && { until }),
+  };
+  const dates = upcomingDates(dueDate, rule, null, 3);
+  return (
+    <p aria-live="polite" className="text-xs text-muted">
+      <span className="font-medium text-ink">{describeRecurrence(rule)}.</span>{' '}
+      {dates.length > 0
+        ? `Then ${dates.map((date) => formatShortDate(dateFromKey(date))).join(', ')}.`
+        : 'This is the last occurrence.'}
+    </p>
+  );
+}
 
 function EditorForm({ task, preset }: { task: Task | null; preset: EditorPreset }) {
   const close = useTaskView((state) => state.closeEditor);
@@ -48,6 +93,10 @@ function EditorForm({ task, preset }: { task: Task | null; preset: EditorPreset 
   });
   const subtasks = useFieldArray({ control, name: 'subtasks' });
   const repeat = useWatch({ control, name: 'repeat' });
+  const weekdays = useWatch({ control, name: 'weekdays' });
+  const repeatEvery = useWatch({ control, name: 'interval' });
+  const repeatUntil = useWatch({ control, name: 'until' });
+  const dueDate = useWatch({ control, name: 'dueDate' });
   const categoryId = useWatch({ control, name: 'categoryId' });
 
   // The chosen category can be deleted from the manager while this editor is open.
@@ -96,10 +145,10 @@ function EditorForm({ task, preset }: { task: Task | null; preset: EditorPreset 
           onKeyDown={onKeyDown}
           className="flex min-h-0 flex-1 flex-col"
         >
-          <header className="flex items-center justify-between border-b border-line px-5 py-3">
+          <div className="flex items-center justify-between border-b border-line px-5 py-3">
             <h2 className="font-display text-base font-semibold">{heading}</h2>
             <IconButton label="Close" icon={X} onClick={requestClose} />
-          </header>
+          </div>
 
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
             <Field label="Title" error={errors.title?.message}>
@@ -208,6 +257,59 @@ function EditorForm({ task, preset }: { task: Task | null; preset: EditorPreset 
               )}
             </div>
 
+            {repeat !== 'none' && (
+              <div className="flex flex-col gap-3 rounded-lg border border-line bg-raised/40 p-3">
+                {repeat === 'weekly' && (
+                  <fieldset>
+                    <legend className="mb-1.5 text-xs font-medium text-muted">Repeat on</legend>
+                    <div className="flex flex-wrap gap-1.5">
+                      {[1, 2, 3, 4, 5, 6, 0].map((day) => {
+                        const on = weekdays.includes(day);
+                        return (
+                          <button
+                            key={day}
+                            type="button"
+                            aria-pressed={on}
+                            aria-label={WEEKDAY_NAMES[day]}
+                            onClick={() =>
+                              setValue(
+                                'weekdays',
+                                on
+                                  ? weekdays.filter((chosen) => chosen !== day)
+                                  : [...weekdays, day],
+                                { shouldDirty: true },
+                              )
+                            }
+                            className={cn(
+                              'h-8 w-11 rounded-lg border text-xs font-medium transition-colors',
+                              on
+                                ? 'border-accent bg-accent-soft text-accent-ink'
+                                : 'border-line text-muted hover:bg-raised hover:text-ink',
+                            )}
+                          >
+                            {WEEKDAY_SHORT[day]}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="mt-1.5 text-xs text-muted">
+                      Leave all off to repeat on the due date’s day of the week.
+                    </p>
+                  </fieldset>
+                )}
+                <Field label="Stop repeating after (optional)" error={errors.until?.message}>
+                  {(props) => <Input {...props} {...register('until')} type="date" />}
+                </Field>
+                <RepeatPreview
+                  repeat={repeat}
+                  interval={repeatEvery}
+                  weekdays={weekdays}
+                  until={repeatUntil}
+                  dueDate={dueDate}
+                />
+              </div>
+            )}
+
             <ReminderPicker control={control} setValue={setValue} existing={existingReminders} />
 
             <fieldset className="flex flex-col gap-2">
@@ -255,7 +357,7 @@ function EditorForm({ task, preset }: { task: Task | null; preset: EditorPreset 
             {task && <TaskHistory task={task} />}
           </div>
 
-          <footer className="flex items-center gap-2 border-t border-line px-5 py-3">
+          <div className="flex items-center gap-2 border-t border-line px-5 py-3">
             {task && (
               <Button variant="danger" onClick={() => setPrompt('delete')}>
                 Delete
@@ -266,7 +368,7 @@ function EditorForm({ task, preset }: { task: Task | null; preset: EditorPreset 
             <Button type="submit" variant="primary" disabled={isSubmitting}>
               {task ? 'Save changes' : 'Add task'}
             </Button>
-          </footer>
+          </div>
         </form>
       </Dialog>
 

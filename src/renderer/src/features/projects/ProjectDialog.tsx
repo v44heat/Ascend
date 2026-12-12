@@ -116,11 +116,11 @@ export function ProjectDialog({
         }}
         className="flex min-h-0 flex-1 flex-col"
       >
-        <header className="border-b border-line px-5 py-3">
+        <div className="border-b border-line px-5 py-3">
           <h2 className="font-display text-base font-semibold">
             {project ? 'Edit project' : 'New project'}
           </h2>
-        </header>
+        </div>
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
           <Field label="Title" error={errors.title?.message}>
             {(props) => (
@@ -206,13 +206,13 @@ export function ProjectDialog({
             onChange={(next) => setValue('links', next, { shouldDirty: true })}
           />
         </div>
-        <footer className="flex items-center gap-2 border-t border-line px-5 py-3">
+        <div className="flex items-center gap-2 border-t border-line px-5 py-3">
           <span className="ml-auto text-xs text-faint">Ctrl Enter saves</span>
           <Button onClick={onClose}>Cancel</Button>
           <Button type="submit" variant="primary" disabled={isSubmitting}>
             {project ? 'Save changes' : 'Add project'}
           </Button>
-        </footer>
+        </div>
       </form>
     </Dialog>
   );

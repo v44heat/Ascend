@@ -30,6 +30,7 @@ import { HabitService } from './services/habit-service';
 import { ProjectService } from './services/project-service';
 import { ReminderScheduler } from './services/reminder-scheduler';
 import { ReminderService } from './services/reminder-service';
+import { SearchService } from './services/search-service';
 import { SettingsService } from './services/settings-service';
 import { TaskService } from './services/task-service';
 import { TrayController } from './tray';
@@ -203,6 +204,7 @@ async function start() {
     mainWindow ? dialog.showSaveDialog(mainWindow, options) : dialog.showSaveDialog(options);
   const loginAvailable = app.isPackaged && process.platform === 'win32';
   registerIpcHandlers({
+    search: new SearchService(database),
     backup,
     backupActions: {
       chooseBackupFile: async () => {

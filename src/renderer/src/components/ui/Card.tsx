@@ -24,7 +24,7 @@ export function Card({
         className,
       )}
     >
-      <header className="flex items-start justify-between gap-4 px-5 pt-4">
+      <div className="flex items-start justify-between gap-4 px-5 pt-4">
         <div>
           <h2 id={id} className="font-display text-[15px] font-semibold">
             {title}
@@ -32,7 +32,7 @@ export function Card({
           {description && <p className="mt-0.5 text-[13px] text-muted">{description}</p>}
         </div>
         {aside}
-      </header>
+      </div>
       <div className="flex-1 px-5 pt-3 pb-5">{children}</div>
     </section>
   );

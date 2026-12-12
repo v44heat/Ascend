@@ -48,10 +48,10 @@ export function DayDialog({
   return (
     <Dialog label={`${habit.name}, ${longDate(date)}`} onClose={onClose} className="max-w-sm">
       <div className="flex flex-col">
-        <header className="border-b border-line px-5 py-3">
+        <div className="border-b border-line px-5 py-3">
           <h2 className="font-display text-base font-semibold">{habit.name}</h2>
           <p className="mt-0.5 text-xs text-muted">{longDate(date)}</p>
-        </header>
+        </div>
         <div className="flex flex-col gap-3 px-5 py-4">
           <div role="radiogroup" aria-label="What happened" className="flex gap-1.5">
             {options.map((option) => (
@@ -89,12 +89,12 @@ export function DayDialog({
             </label>
           )}
         </div>
-        <footer className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">
+        <div className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">
           <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" disabled={saving} onClick={() => void save()}>
             Save
           </Button>
-        </footer>
+        </div>
       </div>
     </Dialog>
   );

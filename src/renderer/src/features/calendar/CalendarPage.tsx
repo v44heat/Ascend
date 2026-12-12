@@ -9,6 +9,7 @@ import { useCalendar, type CalendarLayer } from '../../stores/calendar';
 import { useHabits } from '../../stores/habits';
 import { useProjects } from '../../stores/projects';
 import { useTasks } from '../../stores/tasks';
+import { useTaskView } from '../../stores/taskView';
 import { TaskGate } from '../tasks/TaskGate';
 import { DayView } from './DayView';
 import { KIND_STYLES } from './EventChip';
@@ -16,6 +17,7 @@ import {
   buildEvents,
   describePeriod,
   groupByDate,
+  longDate,
   visibleRange,
   type CalendarView,
 } from './events';
@@ -133,7 +135,15 @@ function CalendarContent() {
       {!hasDates && (
         <p className="flex items-center gap-2 text-[13px] text-muted">
           <CalendarDays size={14} aria-hidden />
-          Tasks with a due date appear here. Add one from My Tasks, or open a day to add it there.
+          Tasks with a due date appear here. Use the + on any day, or
+          <button
+            type="button"
+            onClick={() => useTaskView.getState().openEditor(null, { dueDate: anchor })}
+            className="font-semibold text-accent-ink hover:underline"
+          >
+            add a task for {longDate(anchor)}
+          </button>
+          .
         </p>
       )}
     </div>

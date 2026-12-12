@@ -21,6 +21,9 @@ const api: AscendApi = {
   desktop: {
     status: () => invoke(IPC.desktopStatus),
   },
+  search: {
+    query: (text) => invoke(IPC.searchQuery, text),
+  },
   backup: {
     list: () => invoke(IPC.backupList),
     create: () => invoke(IPC.backupCreate),
@@ -92,6 +95,8 @@ const api: AscendApi = {
   templates: {
     saveProject: (projectId, name, description) =>
       invoke(IPC.templatesSave, { projectId, name, description }),
+    update: (id, name, description) => invoke(IPC.templatesUpdate, { id, name, description }),
+    duplicate: (id) => invoke(IPC.templatesDuplicate, id),
     delete: (id) => invoke(IPC.templatesDelete, id),
     createProject: (request) => invoke(IPC.templatesUse, request),
   },
