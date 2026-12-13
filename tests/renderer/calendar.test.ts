@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildEvents,
   groupByDate,
+  pickVisible,
   monthGrid,
   shiftAnchor,
   startOfWeek,
@@ -122,6 +123,33 @@ describe('calendar events', () => {
     const day = groupByDate(buildEvents(tasks, now)).get('2026-12-10');
     expect(day?.map((event) => event.id)).toEqual(['deadline:2', 'deadline:1', 'reminder:r']);
   });
+  it('keeps open deadlines visible in a crowded cell, in day order', () => {
+    const tasks = [
+      task('1', { dueDate: '2026-12-10', dueTime: '23:30' }),
+      task('2', { dueDate: '2026-12-10', dueTime: '08:00', status: 'completed' }),
+    ];
+    const habits = ['h1', 'h2', 'h3'].map((id) => ({
+      id,
+      kind: 'habit' as const,
+      date: '2026-12-10',
+      time: null,
+      title: id,
+      taskId: null,
+      projectId: null,
+      milestoneId: null,
+      habitId: id,
+      done: false,
+      overdue: false,
+    }));
+    const day = groupByDate([...buildEvents(tasks, now), ...habits]).get('2026-12-10')!;
+    const shown = pickVisible(day, 3).map((event) => event.id);
+    expect(shown).toContain('deadline:1');
+    expect(shown).toHaveLength(3);
+    // Still in day order: the untimed habits come before the 23:30 deadline.
+    expect(shown.indexOf('deadline:1')).toBe(shown.length - 1);
+    expect(pickVisible(day, 10)).toBe(day);
+  });
+
   it('adds milestone deadlines, marks late ones, and skips archived projects and undated milestones', () => {
     const milestone = (id: string, overrides: Partial<Milestone> = {}) =>
       ({ id, title: `M${id}`, dueDate: null, completedAt: null, ...overrides }) as Milestone;

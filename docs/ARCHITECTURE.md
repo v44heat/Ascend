@@ -46,6 +46,8 @@ Main process
   returned to the renderer.
 - The database is only reachable through named operations. All values are bound as SQL parameters.
 
+See `docs/SECURITY.md` for the full security model and `docs/TESTING.md` for how it is tested.
+
 ## Adding an operation
 
 1. Add the channel and types in `src/shared/ipc.ts`, and a Zod schema for its input.

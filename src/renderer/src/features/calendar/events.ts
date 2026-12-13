@@ -169,6 +169,21 @@ export function compareEvents(a: CalendarEvent, b: CalendarEvent): number {
   return KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.title.localeCompare(b.title);
 }
 
+/**
+ * The events a crowded cell has room for. Open deadlines come first, then reminders, milestones
+ * and habits, but what is shown stays in day order, so a habit with no time never pushes a
+ * deadline behind "more".
+ */
+export function pickVisible(events: CalendarEvent[], limit: number): CalendarEvent[] {
+  if (events.length <= limit) return events;
+  const chosen = new Set(
+    [...events]
+      .sort((a, b) => Number(a.done) - Number(b.done) || KIND_ORDER[a.kind] - KIND_ORDER[b.kind])
+      .slice(0, limit),
+  );
+  return events.filter((event) => chosen.has(event));
+}
+
 export function groupByDate(events: CalendarEvent[]): Map<string, CalendarEvent[]> {
   const groups = new Map<string, CalendarEvent[]>();
   for (const event of [...events].sort(compareEvents)) {

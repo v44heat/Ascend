@@ -5,7 +5,14 @@ import { useCalendar } from '../../stores/calendar';
 import { useTaskView } from '../../stores/taskView';
 import { EventChip } from './EventChip';
 import { useDayDrop } from './reschedule';
-import { isSameMonth, longDate, monthGrid, weekdayName, type CalendarEvent } from './events';
+import {
+  isSameMonth,
+  longDate,
+  monthGrid,
+  pickVisible,
+  weekdayName,
+  type CalendarEvent,
+} from './events';
 
 const MAX_VISIBLE = 3;
 
@@ -23,6 +30,7 @@ function MonthCell({
   const show = useCalendar((state) => state.show);
   const openEditor = useTaskView((state) => state.openEditor);
   const { over, props } = useDayDrop(day);
+  const visible = pickVisible(dayEvents, MAX_VISIBLE);
   return (
     <div
       role="gridcell"
@@ -61,16 +69,16 @@ function MonthCell({
           <Plus size={13} aria-hidden />
         </button>
       </div>
-      {dayEvents.slice(0, MAX_VISIBLE).map((event) => (
+      {visible.map((event) => (
         <EventChip key={event.id} event={event} showTime={false} />
       ))}
-      {dayEvents.length > MAX_VISIBLE && (
+      {dayEvents.length > visible.length && (
         <button
           type="button"
           onClick={() => show(day, 'day')}
           className="self-start rounded px-1 text-xs text-muted hover:text-ink"
         >
-          +{dayEvents.length - MAX_VISIBLE} more
+          +{dayEvents.length - visible.length} more
         </button>
       )}
     </div>
