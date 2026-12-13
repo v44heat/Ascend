@@ -1,4 +1,4 @@
-import { copyFileSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
@@ -533,4 +533,133 @@ test('searches real records from the palette and repeats on chosen weekdays', as
     'true',
   );
   await app.close();
+});
+
+test('works across every module and never touches the network', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'ascend-journey-'));
+  const netlog = join(folder, 'net.json');
+  const env = { ...process.env, ASCEND_USER_DATA: folder } as Record<string, string>;
+  delete env['ASCEND_DEV_SERVER_URL'];
+  const sandbox = process.platform === 'linux' && process.getuid?.() === 0 ? ['--no-sandbox'] : [];
+  const app = await electron.launch({
+    args: [...sandbox, `--log-net-log=${netlog}`, resolve('.')],
+    env,
+  });
+  try {
+    const page = await app.firstWindow();
+    const problems: string[] = [];
+    page.on('pageerror', (error) => problems.push(error.message));
+    page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+    type Api = Record<string, Record<string, (...args: unknown[]) => Promise<unknown>>>;
+    await page.evaluate(async () => {
+      const api = (globalThis as unknown as { ascend: Api }).ascend;
+      const now = new Date();
+      const pad = (value: number) => String(value).padStart(2, '0');
+      const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+      const project = (await api['projects']!['create']!({
+        title: 'Journey project',
+        description: '',
+        goalId: null,
+        priority: 'high',
+        startDate: today,
+        dueDate: null,
+        weighted: false,
+        notes: '',
+        links: [],
+      })) as { data: { id: string } };
+      await api['milestones']!['create']!(project.data.id, {
+        title: 'Journey milestone',
+        description: '',
+        instructions: '',
+        priority: 'medium',
+        dueDate: today,
+        weight: 1,
+        notes: '',
+        checklist: [{ title: 'First step', done: false }],
+        dependsOn: [],
+        links: [],
+      });
+      const created = (await api['tasks']!['create']!({
+        title: 'Journey task',
+        description: '',
+        categoryId: null,
+        projectId: project.data.id,
+        priority: 'high',
+        status: 'pending',
+        startDate: null,
+        dueDate: today,
+        dueTime: '23:30',
+        recurrence: null,
+        subtasks: [],
+        reminders: [{ kind: 'offset', offsetMinutes: 5 }],
+      })) as { ok: boolean; error?: { message: string } };
+      if (!created.ok) throw new Error(created.error?.message);
+      await api['habits']!['create']!({
+        name: 'Journey habit',
+        description: '',
+        kind: 'daily',
+        weekdays: [],
+        intervalDays: null,
+        weeklyTarget: null,
+        startDate: today,
+        endDate: null,
+      });
+    });
+
+    // The window reads the database when it opens, so reload it to pick up what was just written.
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+    // Every page opens and shows its own heading without errors.
+    const pages = [
+      ['Control+1', 'Overview'],
+      ['Control+2', 'My Tasks'],
+      ['Control+3', 'Calendar'],
+      ['Control+4', 'Goals & Projects'],
+      ['Control+5', 'My Habits'],
+      ['Control+6', 'Reminders'],
+      ['Control+7', 'Analytics'],
+      ['Control+,', 'Settings'],
+    ] as const;
+    for (const [keys, name] of pages) {
+      await page.keyboard.press(keys);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
+    }
+    for (const name of ['Backup & Restore', 'About ASCEND']) {
+      await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name }).click();
+      await expect(page.getByRole('main')).toBeVisible();
+    }
+
+    // The same records show up in the calendar, the project and the search.
+    await page.keyboard.press('Control+3');
+    // The week view lists every item of a busy day; the month view folds extras into "+ more".
+    await page.getByRole('radio', { name: 'Week' }).click();
+    await expect(page.getByRole('button', { name: /^Journey task\. Deadline/ })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: /^Journey milestone\. Milestone/ }),
+    ).toBeVisible();
+    await page.keyboard.press('Control+k');
+    const palette = page.getByRole('dialog', { name: 'Search ASCEND' });
+    await palette.getByRole('combobox').fill('journey');
+    for (const label of ['Journey task', 'Journey project', 'Journey milestone', 'Journey habit']) {
+      await expect(palette.getByRole('option', { name: new RegExp(`^${label}`) })).toBeVisible();
+    }
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Control+4');
+    await expect(page.getByRole('button', { name: /^Open project Journey project/ })).toBeVisible();
+
+    expect(problems).toEqual([]);
+  } finally {
+    await app.close();
+  }
+
+  // Nothing in the whole session left the machine.
+  const log = readFileSync(netlog, 'utf8');
+  const external = [...new Set(log.match(/https?:\/\/[^"\\\s]+/g) ?? [])].filter(
+    (url) => !/^https?:\/\/(127\.0\.0\.1|localhost)/.test(url),
+  );
+  expect(external).toEqual([]);
+  rmSync(folder, { recursive: true, force: true });
 });

@@ -3,7 +3,6 @@ import { MAX_OFFSET_MINUTES, MAX_REMINDERS_PER_TASK } from './reminders';
 import { prioritySchema } from './tasks';
 
 export const themePreferenceSchema = z.enum(['dark', 'light', 'system']);
-export type ThemePreference = z.infer<typeof themePreferenceSchema>;
 
 export const ACCENT_COLORS = ['indigo', 'teal', 'rose', 'amber', 'sky'] as const;
 export const accentColorSchema = z.enum(ACCENT_COLORS);

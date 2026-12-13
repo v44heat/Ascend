@@ -3,8 +3,8 @@
 An offline-first personal productivity and life management app for Windows. No account, no cloud
 service, no telemetry.
 
-**Status:** Phase 8 of 10. Tasks, a calendar, Windows reminders, goals and projects, habits,
-analytics, desktop integration, backup and restore, and search and keyboard polish work, stored in a
+**Status:** Phase 9 of 10. Tasks, a calendar, Windows reminders, goals and projects, habits,
+analytics, desktop integration, backup and restore, search and keyboard polish, and a tested, security-reviewed core work, stored in a
 local SQLite database.
 
 ## What works now
@@ -98,8 +98,14 @@ data by hand, close ASCEND first. Use **Backup & Restore** in the app to make ba
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
+- [Security](docs/SECURITY.md)
+- [Testing](docs/TESTING.md)
 - [Phase 1: foundation and design system](docs/PHASE-01.md)
 - [Phase 2: database and task management](docs/PHASE-02.md)
 - [Phase 3: calendar and reminders](docs/PHASE-03.md)
 - [Phase 4: goals, projects and milestones](docs/PHASE-04.md)
 - [Phase 5: habit tracking](docs/PHASE-05.md)
+- [Phase 6: analytics](docs/PHASE-06.md)
+- [Phase 7: desktop integration, backup and restore](docs/PHASE-07.md)
+- [Phase 8: UX polish and productivity](docs/PHASE-08.md)
+- [Phase 9: testing, security and optimization](docs/PHASE-09.md)
