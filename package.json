@@ -1,7 +1,7 @@
 {
   "name": "ascend",
   "productName": "ASCEND",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "description": "Offline-first personal productivity and life management for Windows",
   "author": "Vincy",
   "private": true,
@@ -22,7 +22,9 @@
     "test:watch": "vitest",
     "test:e2e": "npm run build && playwright test",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm test",
-    "package:dev": "npm run build && electron-builder --dir"
+    "package:dev": "npm run build && electron-builder --dir",
+    "dist": "npm run build && electron-builder --win nsis --x64",
+    "release:checksums": "node scripts/checksums.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
