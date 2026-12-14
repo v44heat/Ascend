@@ -1,7 +1,7 @@
-# Packages an unpacked build (npm run package:dev).
-# The Windows installer and application icon are configured in Phase 10.
+# Packaging for ASCEND (npm run dist builds the Windows installer; npm run package:dev an unpacked folder).
 appId: com.ascend.desktop
 productName: ASCEND
+copyright: Copyright © 2026 Vincy
 directories:
   output: release
   buildResources: build
@@ -16,10 +16,40 @@ asarUnpack:
   - node_modules/better-sqlite3/prebuilds/**
 # better-sqlite3 uses Node-API, so its bundled binary runs in Electron without recompiling.
 npmRebuild: false
+# ASCEND never checks for or downloads updates; a new version is installed by running its installer.
+publish: null
 win:
-  target: dir
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch: x64
   # A platform file list replaces the defaults unless it repeats what to include.
   files:
     - dist/**
     - package.json
     - '!node_modules/better-sqlite3/prebuilds/{darwin,linux,linuxmusl}-*'
+  # The installer and the program are not code-signed; Windows SmartScreen may warn on first run.
+  signAndEditExecutable: true
+nsis:
+  # A guided installer: the person picks the folder and whether to add shortcuts.
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  # Per-user by default, so no administrator rights are needed. The default folder is
+  # %LOCALAPPDATA%\Programs\ASCEND. Running the installer again upgrades in place.
+  perMachine: false
+  allowElevation: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: ASCEND
+  runAfterFinish: true
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
+  uninstallDisplayName: ASCEND
+  # User data lives in %APPDATA%\ASCEND, outside the install folder, and is kept on uninstall and upgrade.
+  deleteAppDataOnUninstall: false
+  # build/installer.nsh also removes the "start with Windows" entry when ASCEND is uninstalled.
+  include: build/installer.nsh
+  artifactName: ASCEND-Setup-${version}.${ext}
+  # ASCEND's own text is English; the installer follows the same language.
+  language: '1033'
