@@ -12,6 +12,7 @@ import { useHabits } from '../../stores/habits';
 import { useProjects } from '../../stores/projects';
 import { useReminders } from '../../stores/reminders';
 import { useTasks } from '../../stores/tasks';
+import { useUpdates } from '../../stores/updates';
 import { Header } from './Header';
 import { PageContent } from './PageContent';
 import { Sidebar } from './Sidebar';
@@ -38,6 +39,13 @@ export function AppShell() {
   useEffect(() => void loadProjects(), [loadProjects]);
   const loadHabits = useHabits((state) => state.load);
   useEffect(() => void loadHabits(), [loadHabits]);
+  const loadUpdates = useUpdates((state) => state.load);
+  const applyUpdate = useUpdates((state) => state.apply);
+  useEffect(() => {
+    void loadUpdates();
+    // A check that finishes in the background (automatic checks) reports here.
+    return window.ascend.updates.onChanged(applyUpdate);
+  }, [loadUpdates, applyUpdate]);
   const loadReminders = useReminders((state) => state.load);
   const navigate = useNavigation((state) => state.navigate);
   const openEditor = useTaskView((state) => state.openEditor);

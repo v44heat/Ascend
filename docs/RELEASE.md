@@ -5,8 +5,8 @@ How to build, check and publish an ASCEND release. The developer runs every Git 
 ## What a release is
 
 - Product name `ASCEND`, application id `com.ascend.desktop`, version from `package.json` (the single source; `package-lock.json`, `CHANGELOG.md` and `README.md` must match, and a unit test checks this).
-- One file for users: `ASCEND-Setup-<version>.exe`, a 64-bit NSIS installer, plus `SHA256SUMS.txt`.
-- No auto-update and no network use. A new version is installed by running its installer over the old one.
+- Files for every release: `ASCEND-Setup-<version>.exe`, a 64-bit NSIS installer; `ASCEND-Setup-<version>.exe.blockmap` and `latest.yml`, which installed copies read to find and download updates; and `SHA256SUMS.txt`. Upload all four.
+- Updates are opt-in. An installed copy contacts the project's GitHub releases only when its owner presses **Check for updates** or turns on the start-up check, and installs only when they choose. Running a newer installer by hand also upgrades in place. See `docs/UPDATES.md`.
 
 ## Installer behaviour
 
@@ -31,6 +31,7 @@ npm run check
 npm run test:e2e
 npm run dist
 npm run release:checksums
+npm run release:verify
 ```
 
 `npm run dist` writes `release\ASCEND-Setup-<version>.exe` and `release\win-unpacked\`. The first build downloads NSIS tooling, so it needs internet once. Expect warnings that no code-signing certificate is configured and that the repository cannot be detected; both are harmless here (nothing is published by the builder).
@@ -63,17 +64,18 @@ npm ci
 npm run check
 npm run dist
 npm run release:checksums
+npm run release:verify
 git tag -a v1.0.0 -m "ASCEND 1.0.0"
 git push origin v1.0.0
 ```
 
 Then create the release, either on GitHub or with the GitHub CLI:
 
-- **On GitHub:** Releases > **Draft a new release**. Choose the tag `v1.0.0`, title it "ASCEND 1.0.0", paste `docs/RELEASE-NOTES-1.0.0.md` as the description, attach `release/ASCEND-Setup-1.0.0.exe` and `release/SHA256SUMS.txt`, leave **Set as a pre-release** off, then **Publish release**.
+- **On GitHub:** Releases > **Draft a new release**. Choose the tag `v1.0.0`, title it "ASCEND 1.0.0", paste `docs/RELEASE-NOTES-1.0.0.md` as the description, attach `release/ASCEND-Setup-1.0.0.exe`, `release/ASCEND-Setup-1.0.0.exe.blockmap`, `release/latest.yml` and `release/SHA256SUMS.txt`, leave **Set as a pre-release** off, then **Publish release**.
 - **With `gh`:**
 
 ```bash
-gh release create v1.0.0 release/ASCEND-Setup-1.0.0.exe release/SHA256SUMS.txt --title "ASCEND 1.0.0" --notes-file docs/RELEASE-NOTES-1.0.0.md
+gh release create v1.0.0 release/ASCEND-Setup-1.0.0.exe release/ASCEND-Setup-1.0.0.exe.blockmap release/latest.yml release/SHA256SUMS.txt --title "ASCEND 1.0.0" --notes-file docs/RELEASE-NOTES-1.0.0.md
 ```
 
 Afterwards download the installer from the release page, compare its hash with `SHA256SUMS.txt`, and run the install test once from that download.
@@ -85,3 +87,10 @@ If the release is wrong, delete it on GitHub (or `gh release delete v1.0.0`) and
 1. Change `version` in `package.json` and `package-lock.json` (two places), add a `## <version>` section to `CHANGELOG.md`, update the version in `README.md`, and copy `docs/RELEASE-NOTES-1.0.0.md` to a new notes file.
 2. Never lower the database version: an older program refuses data made by a newer one and says so.
 3. Follow the sections above.
+
+## Versions after 1.0.0
+
+The commands above use 1.0.0 as the example. For any later version, replace the number everywhere, and
+use that version's notes file (`docs/RELEASE-NOTES-<version>.md`). `npm run release:verify` must
+pass before you upload: it checks the installer, `latest.yml`, the blockmap and the checksums agree.
+The release must be a normal release, not a draft or a pre-release, or installed copies will not see it.

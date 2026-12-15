@@ -56,6 +56,7 @@ test('runs securely and keeps preferences across a restart', async () => {
       'settings',
       'tasks',
       'templates',
+      'updates',
     ],
   });
 
@@ -627,6 +628,10 @@ test('works across every module and never touches the network', async () => {
       await page.keyboard.press(keys);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
     }
+    // A development copy cannot update itself, says so, and offers no way to try.
+    await page.keyboard.press('Control+,');
+    await expect(page.getByText(/Updates work in the installed Windows app/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Check for updates' })).toHaveCount(0);
     for (const name of ['Backup & Restore', 'About ASCEND']) {
       await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name }).click();
       await expect(page.getByRole('main')).toBeVisible();

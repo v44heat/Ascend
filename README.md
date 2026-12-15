@@ -3,19 +3,22 @@
 An offline-first personal productivity and life management app for Windows. No account, no cloud
 service, no telemetry.
 
-**Status:** Phase 10 of 10, version 1.0.0: the first production release, with a Windows installer. Tasks, a calendar, Windows reminders, goals and projects, habits,
+**Status:** version 1.1.0 (the ten build phases are complete; 1.0.0 was the first production release). Adds opt-in update checks from GitHub releases and release signing support. Tasks, a calendar, Windows reminders, goals and projects, habits,
 analytics, desktop integration, backup and restore, search and keyboard polish, and a tested, security-reviewed core work, stored in a
 local SQLite database.
 
 ## Install
 
-Download `ASCEND-Setup-1.0.0.exe` from the GitHub release, run it, choose a folder (the default is
+Download `ASCEND-Setup-<version>.exe` from the latest GitHub release, run it, choose a folder (the default is
 `%LOCALAPPDATA%\Programs\ASCEND`) and finish. No administrator rights are needed. Windows
 SmartScreen may warn on the first run because the installer is not code-signed: choose **More info**,
 then **Run anyway**, after checking the file against `SHA256SUMS.txt` from the same release.
 
-- **Upgrade:** run a newer installer. It replaces the program and keeps your data. The first start
-  migrates the database and keeps a copy of the old one next to it (`ascend.db.before-vN`).
+- **Upgrade:** use **Settings, Updates, Check for updates**, or run a newer installer. Either way the
+  program is replaced and your data is kept. The first start migrates the database and keeps a copy
+  of the old one next to it (`ascend.db.before-vN`). ASCEND never checks by itself unless you turn
+  on **Check when ASCEND starts**, and it never installs without your choice. See
+  [docs/UPDATES.md](docs/UPDATES.md).
 - **Uninstall:** Settings, Apps, ASCEND, Uninstall. Your data in `%APPDATA%\ASCEND` stays, so a later
   install picks up where you left off. Delete that folder yourself to remove everything.
 
@@ -115,6 +118,8 @@ data by hand, close ASCEND first. Use **Backup & Restore** in the app to make ba
 - [Security](docs/SECURITY.md)
 - [Testing](docs/TESTING.md)
 - [Release guide](docs/RELEASE.md)
+- [Updates and signing](docs/UPDATES.md)
+- [Version 1.1: signing and updates](docs/VERSION-1.1.md)
 - [Changelog](CHANGELOG.md)
 - [Phase 1: foundation and design system](docs/PHASE-01.md)
 - [Phase 2: database and task management](docs/PHASE-02.md)

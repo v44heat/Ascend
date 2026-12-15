@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import axe from 'axe-core';
@@ -74,6 +74,25 @@ import {
   taskUpdateSchema,
 } from '../../src/shared/tasks';
 import { taskInput } from '../support';
+import { UpdateService, type UpdateDriver } from '../../src/main/updater';
+import { useUpdates } from '../../src/renderer/src/stores/updates';
+import type { UpdateState } from '../../src/shared/updates';
+
+/** A stand-in for the GitHub updater. Tests choose what the "latest release" is. */
+const updateDriver = {
+  latest: null as { version: string } | null,
+  failWith: null as Error | null,
+  installs: 0,
+  backups: 0,
+};
+const fakeDriver: UpdateDriver = {
+  check: async () => {
+    if (updateDriver.failWith) throw updateDriver.failWith;
+    return updateDriver.latest;
+  },
+  download: async (progress) => progress(50),
+  install: () => void (updateDriver.installs += 1),
+};
 
 let db: Db;
 let service: TaskService;
@@ -269,6 +288,16 @@ function createBridge() {
       });
     }
   };
+  const updateListeners = new Set<(state: UpdateState) => void>();
+  const updateService = new UpdateService({
+    currentVersion: '9.9.9',
+    unavailableReason: null,
+    createDriver: async () => fakeDriver,
+    onChange: (state) => updateListeners.forEach((listener) => listener(state)),
+    beforeInstall: () => void (updateDriver.backups += 1),
+  });
+  const updateCall = <R,>(run: () => R | Promise<R>) =>
+    createHandler({ schema: z.undefined(), isTrustedSender: () => true, run })('test', undefined);
   return {
     ...createTaskBridge(),
     analytics: {
@@ -286,6 +315,16 @@ function createBridge() {
           isTrustedSender: () => true,
           run: (input) => searchService.search(input),
         })('test', text),
+    },
+    updates: {
+      status: () => updateCall(() => updateService.get()),
+      check: () => updateCall(() => updateService.check()),
+      download: () => updateCall(() => updateService.download()),
+      install: () => updateCall(() => updateService.install()),
+      onChanged: (listener: (state: UpdateState) => void) => {
+        updateListeners.add(listener);
+        return () => void updateListeners.delete(listener);
+      },
     },
     desktop: {
       status: () =>
@@ -365,6 +404,8 @@ beforeEach(() => {
     removeEventListener: vi.fn(),
   });
   useSettings.setState({ status: 'loading', settings: { ...DEFAULT_SETTINGS }, error: null });
+  useUpdates.setState({ state: null, busy: false });
+  Object.assign(updateDriver, { latest: null, failWith: null, installs: 0, backups: 0 });
   useNavigation.setState({ page: 'overview' });
   useToasts.setState({ toasts: [] });
   useTasks.setState({ status: 'loading', tasks: [], categories: [], error: null });
@@ -1571,6 +1612,98 @@ describe('phase 8: search, quick actions and keyboard', () => {
         within(dialog).getByRole('list', { name: 'Milestones in this template' }),
       ).toHaveTextContent(/day \d+/);
     });
+  });
+});
+
+describe('version 1.1: updates', () => {
+  const openSettings = async () => {
+    const user = await start();
+    await user.click(
+      within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', {
+        name: 'Settings',
+      }),
+    );
+    await screen.findByRole('heading', { name: 'Updates' });
+    return user;
+  };
+
+  it('makes no request until the person asks, then reports that the app is current', async () => {
+    const check = vi.spyOn(fakeDriver, 'check');
+    const user = await openSettings();
+    expect(screen.getByText('ASCEND has not looked for updates yet.')).toBeInTheDocument();
+    expect(check).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Check for updates' }));
+    expect(await screen.findByText(/You have the latest version/)).toBeInTheDocument();
+    expect(check).toHaveBeenCalledTimes(1);
+  });
+
+  it('downloads only when asked and installs only after a second choice', async () => {
+    updateDriver.latest = { version: '10.0.0' };
+    const user = await openSettings();
+    await user.click(screen.getByRole('button', { name: 'Check for updates' }));
+    expect(await screen.findByText(/Version 10\.0\.0 is available/)).toBeInTheDocument();
+    expect(updateDriver.installs).toBe(0);
+    await user.click(screen.getByRole('button', { name: 'Download update' }));
+    expect(await screen.findByText(/Version 10\.0\.0 is downloaded/)).toBeInTheDocument();
+    // Downloaded, but nothing is installed and no backup is made until the person chooses.
+    expect(updateDriver.installs).toBe(0);
+    expect(updateDriver.backups).toBe(0);
+    await user.click(screen.getByRole('button', { name: 'Restart and install' }));
+    await waitFor(() => expect(updateDriver.installs).toBe(1));
+    expect(updateDriver.backups).toBe(1);
+  });
+
+  it('marks Settings in the sidebar while an update is waiting', async () => {
+    updateDriver.latest = { version: '10.0.0' };
+    const user = await openSettings();
+    const nav = within(screen.getByRole('navigation', { name: 'Main' }));
+    expect(nav.queryByRole('button', { name: 'Settings, an update is available' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Check for updates' }));
+    expect(
+      await nav.findByRole('button', { name: 'Settings, an update is available' }),
+    ).toBeInTheDocument();
+  });
+
+  it('explains a failed check in plain words', async () => {
+    updateDriver.failWith = new Error('getaddrinfo ENOTFOUND github.com');
+    const user = await openSettings();
+    await user.click(screen.getByRole('button', { name: 'Check for updates' }));
+    expect(await screen.findByText(/Could not reach GitHub/)).toBeInTheDocument();
+    expect(screen.queryByText(/ENOTFOUND/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Check for updates' })).toBeEnabled();
+  });
+
+  it('saves the start-up check preference, which is off by default', async () => {
+    const user = await openSettings();
+    const toggle = screen.getByRole('switch', { name: 'Check for updates when ASCEND starts' });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    await user.click(toggle);
+    expect(bridge.settings.update).toHaveBeenCalledWith({ checkForUpdates: true });
+  });
+
+  it('says so when this copy cannot update', async () => {
+    await openSettings();
+    act(() =>
+      useUpdates.getState().apply({
+        status: 'unavailable',
+        currentVersion: '9.9.9',
+        version: null,
+        percent: 0,
+        checkedAt: null,
+        message: 'Updates work in the installed Windows app. This copy is not one.',
+      }),
+    );
+    expect(screen.getByText(/Updates work in the installed Windows app/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Check for updates' })).toBeNull();
+  });
+
+  it('has no accessibility violations on the Updates card', async () => {
+    updateDriver.latest = { version: '10.0.0' };
+    const user = await openSettings();
+    await user.click(screen.getByRole('button', { name: 'Check for updates' }));
+    await screen.findByRole('button', { name: 'Download update' });
+    const results = await axe.run(document.body);
+    expect(results.violations.map((violation) => violation.id)).toEqual([]);
   });
 });
 

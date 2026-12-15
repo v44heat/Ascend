@@ -1,4 +1,7 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -76,8 +79,14 @@ describe('Windows installer', () => {
     expect(nsis.createStartMenuShortcut).toBe(true);
   });
 
-  it('never checks for or downloads updates', () => {
-    expect(builder.publish).toBeNull();
+  it('looks for updates only in the GitHub releases of this project, and never uploads', () => {
+    expect(builder.publish).toEqual({
+      provider: 'github',
+      owner: 'v44heat',
+      repo: 'Ascend',
+      releaseType: 'release',
+    });
+    expect(pkg.scripts['dist']).toContain('--publish never');
     expect(JSON.stringify(builder)).not.toMatch(/https?:\/\//);
   });
 });
@@ -121,5 +130,78 @@ describe('application icon', () => {
     expect(png.subarray(1, 4).toString()).toBe('PNG');
     expect(png.readUInt32BE(16)).toBeGreaterThanOrEqual(256);
     expect(builder.win.icon).toBe('build/icon.ico');
+  });
+});
+
+describe('release folder check (npm run release:verify)', () => {
+  type Verify = (dir: string, version: string) => string[];
+  const load_ = async () =>
+    (
+      (await import(pathToFileURL(join(root, 'scripts/verify-release.mjs')).href)) as {
+        verifyRelease: Verify;
+      }
+    ).verifyRelease;
+
+  /** Builds a release folder the way electron-builder and the checksum script would. */
+  function makeRelease(version = '1.2.0') {
+    const dir = mkdtempSync(join(tmpdir(), 'ascend-release-'));
+    const name = `ASCEND-Setup-${version}.exe`;
+    const bytes = Buffer.from('pretend installer');
+    writeFileSync(join(dir, name), bytes);
+    writeFileSync(join(dir, `${name}.blockmap`), 'blockmap');
+    const sha512 = createHash('sha512').update(bytes).digest('base64');
+    writeFileSync(
+      join(dir, 'latest.yml'),
+      [
+        `version: ${version}`,
+        'files:',
+        `  - url: ${name}`,
+        `    sha512: ${sha512}`,
+        `    size: ${bytes.length}`,
+        `path: ${name}`,
+        `sha512: ${sha512}`,
+        "releaseDate: '2026-12-15T10:00:00.000Z'",
+        '',
+      ].join('\n'),
+    );
+    const hex = createHash('sha256').update(bytes).digest('hex');
+    writeFileSync(join(dir, 'SHA256SUMS.txt'), `${hex} *${name}\n`);
+    return { dir, name };
+  }
+
+  it('accepts a complete, consistent folder', async () => {
+    const verify = await load_();
+    const { dir } = makeRelease();
+    expect(verify(dir, '1.2.0')).toEqual([]);
+    rmSync(dir, { recursive: true });
+  });
+
+  it('reports every missing file', async () => {
+    const verify = await load_();
+    const dir = mkdtempSync(join(tmpdir(), 'ascend-release-'));
+    const problems = verify(dir, '1.2.0');
+    expect(problems.join('\n')).toMatch(/Setup-1\.2\.0\.exe is missing/);
+    expect(problems.join('\n')).toMatch(/blockmap is missing/);
+    expect(problems.join('\n')).toMatch(/SHA256SUMS\.txt is missing/);
+    expect(problems.join('\n')).toMatch(/latest\.yml is missing/);
+    rmSync(dir, { recursive: true });
+  });
+
+  it('catches an installer changed after the manifest and checksums were written', async () => {
+    const verify = await load_();
+    const { dir, name } = makeRelease();
+    writeFileSync(join(dir, name), 'a different installer');
+    const text = verify(dir, '1.2.0').join('\n');
+    expect(text).toMatch(/does not match the installer/);
+    expect(text).toMatch(/size in latest\.yml/);
+    rmSync(dir, { recursive: true });
+  });
+
+  it('catches a manifest for another version', async () => {
+    const verify = await load_();
+    const { dir } = makeRelease('1.1.9');
+    const text = verify(dir, '1.2.0').join('\n');
+    expect(text).toMatch(/latest\.yml says version 1\.1\.9/);
+    rmSync(dir, { recursive: true });
   });
 });

@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { EVENTS, IPC, NAVIGATION_TARGETS, type AscendApi, type IpcChannel } from '../shared/ipc';
+import type { UpdateState } from '../shared/updates';
 
 const invoke = (channel: IpcChannel, payload?: unknown) => ipcRenderer.invoke(channel, payload);
 
@@ -20,6 +21,14 @@ const api: AscendApi = {
   },
   desktop: {
     status: () => invoke(IPC.desktopStatus),
+  },
+  updates: {
+    status: () => invoke(IPC.updatesStatus),
+    check: () => invoke(IPC.updatesCheck),
+    download: () => invoke(IPC.updatesDownload),
+    install: () => invoke(IPC.updatesInstall),
+    onChanged: (listener) =>
+      subscribe(EVENTS.updatesChanged, (state) => listener(state as UpdateState)),
   },
   search: {
     query: (text) => invoke(IPC.searchQuery, text),

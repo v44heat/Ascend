@@ -33,7 +33,9 @@ import { ReminderService } from './services/reminder-service';
 import { SearchService } from './services/search-service';
 import { SettingsService } from './services/settings-service';
 import { TaskService } from './services/task-service';
+import { createElectronUpdateDriver } from './electron-update-driver';
 import { TrayController } from './tray';
+import { UpdateService } from './updater';
 import { QuickAddShortcutController } from './shortcut';
 import { createMainWindow } from './window';
 import { fitWindowState, loadWindowState, saveWindowState, type WindowState } from './window-state';
@@ -120,6 +122,10 @@ function showMainWindow(target?: NavigationTarget) {
   else send();
 }
 
+function sendToWindow(channel: string, payload?: unknown) {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
+}
+
 function notifyWindow() {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send(EVENTS.remindersChanged);
@@ -187,7 +193,25 @@ async function start() {
     appVersion: app.getVersion(),
   });
 
+  // Updates come from the GitHub release named in the installed copy's own settings, and only an
+  // installed Windows copy can use them. Nothing is requested unless the person turns on automatic
+  // checks or presses "Check for updates".
+  const updates = new UpdateService({
+    currentVersion: app.getVersion(),
+    unavailableReason:
+      app.isPackaged && process.platform === 'win32'
+        ? null
+        : 'Updates work in the installed Windows app. This copy is not one.',
+    createDriver: createElectronUpdateDriver,
+    onChange: (state) => sendToWindow(EVENTS.updatesChanged, state),
+    // Keep a copy of the data before the program is replaced.
+    beforeInstall: () => void backup.create(),
+  });
+  let automaticChecks = settings.get().checkForUpdates;
+
   const applySettings = (next: Settings) => {
+    if (next.checkForUpdates && !automaticChecks) void updates.check();
+    automaticChecks = next.checkForUpdates;
     nativeTheme.themeSource = next.theme;
     shortcut.apply(next.quickAddShortcutEnabled, next.quickAddShortcut);
     mainWindow?.setAlwaysOnTop(next.alwaysOnTop);
@@ -205,6 +229,7 @@ async function start() {
   const loginAvailable = app.isPackaged && process.platform === 'win32';
   registerIpcHandlers({
     search: new SearchService(database),
+    updates,
     backup,
     backupActions: {
       chooseBackupFile: async () => {
@@ -263,6 +288,9 @@ async function start() {
 
   // Reminders that came due while ASCEND was closed are delivered now, then scheduling continues.
   scheduler.start();
+  // One automatic check a little after start, and only if the person turned them on. The wait keeps
+  // it from competing with the window opening.
+  if (automaticChecks && !hidden) setTimeout(() => void updates.check(), 15_000).unref();
   // A sleeping computer pauses timers, so look again as soon as it wakes.
   powerMonitor.on('resume', () => scheduler?.reconcile());
   powerMonitor.on('unlock-screen', () => scheduler?.reconcile());

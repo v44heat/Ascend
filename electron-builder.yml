@@ -16,8 +16,15 @@ asarUnpack:
   - node_modules/better-sqlite3/prebuilds/**
 # better-sqlite3 uses Node-API, so its bundled binary runs in Electron without recompiling.
 npmRebuild: false
-# ASCEND never checks for or downloads updates; a new version is installed by running its installer.
-publish: null
+# Where an installed copy looks for newer versions: the latest GitHub release. This only writes
+# resources/app-update.yml into the build. Nothing is uploaded by the builder (npm run dist passes
+# --publish never), and an installed copy contacts GitHub only when the person turns on update checks
+# or presses "Check for updates".
+publish:
+  provider: github
+  owner: v44heat
+  repo: Ascend
+  releaseType: release
 win:
   icon: build/icon.ico
   target:
@@ -28,7 +35,11 @@ win:
     - dist/**
     - package.json
     - '!node_modules/better-sqlite3/prebuilds/{darwin,linux,linuxmusl}-*'
-  # The installer and the program are not code-signed; Windows SmartScreen may warn on first run.
+  # Signing is off until a certificate is supplied through the environment, so unsigned builds work.
+  # PFX file: set CSC_LINK (path to the .pfx) and CSC_KEY_PASSWORD before "npm run dist". The builder
+  # then signs the program and the installer and records the certificate's publisher name in the
+  # build, so installed copies accept only updates signed by the same publisher.
+  # Azure Trusted Signing needs win.azureSignOptions here instead; see docs/UPDATES.md.
   signAndEditExecutable: true
 nsis:
   # A guided installer: the person picks the folder and whether to add shortcuts.

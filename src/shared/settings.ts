@@ -50,6 +50,11 @@ export const settingsSchema = z.strictObject({
   /** A system-wide shortcut that opens ASCEND ready to add a task. */
   quickAddShortcutEnabled: z.boolean(),
   quickAddShortcut: quickAddShortcutSchema,
+  /**
+   * Look for a newer release on GitHub when ASCEND starts. Off by default: ASCEND makes no network
+   * request unless this is on or the person presses "Check for updates".
+   */
+  checkForUpdates: z.boolean(),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 
@@ -80,4 +85,5 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   alwaysOnTop: false,
   quickAddShortcutEnabled: true,
   quickAddShortcut: 'Ctrl+Alt+A',
+  checkForUpdates: false,
 });
