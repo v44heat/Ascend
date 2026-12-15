@@ -6,6 +6,8 @@ import type { InlineConfig } from 'vite';
 const external = [
   'electron',
   'better-sqlite3',
+  // Loaded on demand from node_modules, only when an update is wanted.
+  'electron-updater',
   ...builtinModules,
   ...builtinModules.map((name) => `node:${name}`),
 ];
@@ -20,7 +22,7 @@ export function electronConfig(target: 'main' | 'preload', watch: boolean): Inli
     configFile: false,
     root,
     logLevel: 'warn',
-    ssr: { noExternal: true, external: ['better-sqlite3'] },
+    ssr: { noExternal: true, external: ['better-sqlite3', 'electron-updater'] },
     build: {
       ssr: resolve(root, `src/${target}/index.ts`),
       outDir: resolve(root, `dist/${target}`),

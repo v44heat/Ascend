@@ -2,6 +2,18 @@
 
 Dates are release dates. Versions follow the build phases: 0.1.0 to 0.9.0 were the nine development phases, and 1.0.0 is the first production release.
 
+## 1.1.0
+
+Signing and updates.
+
+- Update checks from the project's GitHub releases. Off by default: ASCEND contacts GitHub only when you press **Check for updates** or turn on **Check when ASCEND starts**. It sends nothing about you or your data.
+- Updates download only when you choose, and install only when you choose to restart. ASCEND makes a backup first and does not install if the backup fails.
+- A badge on Settings in the sidebar while a newer version is waiting.
+- Code signing through `CSC_LINK` and `CSC_KEY_PASSWORD`, off until a certificate is supplied. A signed build records its publisher, and installed copies then accept only updates signed by the same publisher.
+- `npm run release:verify` checks the installer, `latest.yml`, the blockmap and the checksums agree before upload.
+- Documentation: `docs/UPDATES.md`, `docs/VERSION-1.1.md`.
+- The window now has four more channels to the main process (68 in all), each taking no input. See `docs/SECURITY.md`.
+
 ## 1.0.0
 
 First production release: a Windows installer for ASCEND.

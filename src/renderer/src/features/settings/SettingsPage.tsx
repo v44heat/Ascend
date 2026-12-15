@@ -1,5 +1,5 @@
 import { Monitor, Moon, Sun } from 'lucide-react';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { DesktopStatus } from '../../../../shared/ipc';
 import {
   ACCENT_COLORS,
@@ -22,7 +22,9 @@ import { formatLongDate, formatTime } from '../../lib/datetime';
 import { useSettings } from '../../stores/settings';
 import { useToasts } from '../../stores/toasts';
 import { PRIORITY_LABELS } from '../tasks/labels';
+import { Row } from './Row';
 import { SHORTCUTS } from './shortcuts';
+import { UpdatesCard } from './UpdatesCard';
 
 const THEMES = [
   { value: 'dark', label: 'Dark', icon: Moon },
@@ -49,18 +51,6 @@ const DATE_FORMATS: { value: DateFormat; label: string }[] = [
   { value: 'mdy', label: 'Month first (Dec 10)' },
   { value: 'iso', label: 'Year first (2026-12-10)' },
 ];
-
-function Row({ title, detail, children }: { title: string; detail: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
-      <div>
-        <p className="font-medium">{title}</p>
-        <p className="text-[13px] text-muted">{detail}</p>
-      </div>
-      {children}
-    </div>
-  );
-}
 
 export function SettingsPage() {
   const { settings, update, reset } = useSettings();
@@ -289,6 +279,8 @@ export function SettingsPage() {
           ))}
         </dl>
       </Card>
+
+      <UpdatesCard />
 
       <Card title="Reset">
         <Row title="Restore default preferences" detail="Resets the options on this page.">

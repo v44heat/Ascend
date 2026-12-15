@@ -16,6 +16,7 @@ import { ReminderService } from '../../src/main/services/reminder-service';
 import { SearchService } from '../../src/main/services/search-service';
 import { SettingsService } from '../../src/main/services/settings-service';
 import { TaskService } from '../../src/main/services/task-service';
+import { UpdateService } from '../../src/main/updater';
 import { IPC } from '../../src/shared/ipc';
 
 type Listener = (event: { senderFrame: { url: string } }, payload: unknown) => Promise<unknown>;
@@ -45,6 +46,10 @@ const effects = {
   chooseFile: vi.fn(async () => null),
   onSettingsChanged: vi.fn(),
   onRemindersAffected: vi.fn(),
+  updateCheck: vi.fn(async () => ({ version: '9.9.9' })),
+  updateDownload: vi.fn(async () => {}),
+  updateInstall: vi.fn(),
+  backedUp: vi.fn(),
 };
 
 const call = (channel: string, payload: unknown, url = TRUSTED) => {
@@ -64,6 +69,17 @@ beforeEach(() => {
   db = openDatabase(join(dir, 'ascend.db'));
   registerIpcHandlers({
     search: new SearchService(db),
+    updates: new UpdateService({
+      currentVersion: '1.0.0',
+      unavailableReason: null,
+      createDriver: async () => ({
+        check: effects.updateCheck,
+        download: effects.updateDownload,
+        install: effects.updateInstall,
+      }),
+      onChange: () => {},
+      beforeInstall: effects.backedUp,
+    }),
     backup: new BackupService({
       db,
       userDataDir: dir,
@@ -132,6 +148,71 @@ describe('IPC surface', () => {
   });
 });
 
+describe('update channels', () => {
+  const UPDATE_CHANNELS = [
+    IPC.updatesStatus,
+    IPC.updatesCheck,
+    IPC.updatesDownload,
+    IPC.updatesInstall,
+  ];
+
+  it.each(UPDATE_CHANNELS)('%s accepts no input from the page', async (channel) => {
+    for (const [, payload] of HOSTILE) {
+      expect(await call(channel, payload), channel).toMatchObject({
+        ok: false,
+        error: { code: 'INVALID_REQUEST' },
+      });
+    }
+    expect(effects.updateCheck).not.toHaveBeenCalled();
+    expect(effects.updateDownload).not.toHaveBeenCalled();
+    expect(effects.updateInstall).not.toHaveBeenCalled();
+  });
+
+  it('refuses a download or an install that was not preceded by the earlier step', async () => {
+    expect(await call(IPC.updatesDownload, undefined)).toMatchObject({
+      ok: false,
+      error: { code: 'CONFLICT' },
+    });
+    expect(await call(IPC.updatesInstall, undefined)).toMatchObject({
+      ok: false,
+      error: { code: 'CONFLICT' },
+    });
+    expect(effects.updateDownload).not.toHaveBeenCalled();
+    expect(effects.updateInstall).not.toHaveBeenCalled();
+    expect(effects.backedUp).not.toHaveBeenCalled();
+  });
+
+  it('walks check, download, install in order, backing up before the install', async () => {
+    expect(await call(IPC.updatesStatus, undefined)).toMatchObject({
+      ok: true,
+      data: { status: 'idle', currentVersion: '1.0.0' },
+    });
+    expect(await call(IPC.updatesCheck, undefined)).toMatchObject({
+      ok: true,
+      data: { status: 'available', version: '9.9.9' },
+    });
+    expect(effects.updateDownload).not.toHaveBeenCalled();
+    expect(await call(IPC.updatesDownload, undefined)).toMatchObject({
+      ok: true,
+      data: { status: 'ready' },
+    });
+    expect(effects.updateInstall).not.toHaveBeenCalled();
+    expect(await call(IPC.updatesInstall, undefined)).toEqual({ ok: true, data: null });
+    expect(effects.backedUp.mock.invocationCallOrder[0]).toBeLessThan(
+      effects.updateInstall.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it('never puts an address, a path or a raw error in what the page receives', async () => {
+    effects.updateCheck.mockRejectedValueOnce(
+      new Error('connect ECONNREFUSED 140.82.112.3:443 at C:\\Users\\me\\app'),
+    );
+    const result = await call(IPC.updatesCheck, undefined);
+    const text = JSON.stringify(result);
+    expect(text).not.toMatch(/140\.82|C:\\|ECONNREFUSED|at /);
+  });
+});
+
 describe('untrusted senders', () => {
   const untrusted = [
     'https://evil.example/',
@@ -170,6 +251,7 @@ describe('hostile input from a trusted page', () => {
     IPC.backupInfo,
     IPC.appGetInfo,
     IPC.desktopStatus,
+    IPC.updatesStatus,
   ];
 
   it('never throws and never reports an internal error, whatever is sent', async () => {

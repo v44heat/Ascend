@@ -82,6 +82,35 @@ describe('importing Phase 1 preferences', () => {
   });
 });
 
+describe('update checks', () => {
+  it('are off by default, so ASCEND makes no network request on its own', () => {
+    expect(DEFAULT_SETTINGS.checkForUpdates).toBe(false);
+    expect(open().get().checkForUpdates).toBe(false);
+  });
+
+  it('stay off for a database saved before the setting existed', () => {
+    const service = open();
+    service.update({ theme: 'light' });
+    db.prepare("DELETE FROM settings WHERE key = 'checkForUpdates'").run();
+    expect(reopen().get()).toMatchObject({ theme: 'light', checkForUpdates: false });
+  });
+
+  it('can be turned on and survive a restart', () => {
+    open().update({ checkForUpdates: true });
+    expect(reopen().get().checkForUpdates).toBe(true);
+  });
+
+  it('ignore a stored value that is not true or false', () => {
+    open();
+    db.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)').run(
+      'checkForUpdates',
+      JSON.stringify('yes'),
+      'x',
+    );
+    expect(reopen().get().checkForUpdates).toBe(false);
+  });
+});
+
 describe('settingsPatchSchema', () => {
   it.each([{}, { theme: 'neon' }, { taskView: 'grid' }, { admin: true }, null, undefined])(
     'rejects %j',

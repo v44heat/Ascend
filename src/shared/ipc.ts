@@ -22,6 +22,7 @@ import type {
 } from './backup';
 import type { SearchResult } from './search';
 import type { Settings, SettingsPatch } from './settings';
+import type { UpdateState } from './updates';
 import type {
   ActivityEntry,
   ActivitySummary,
@@ -41,6 +42,10 @@ export const IPC = {
   appGetInfo: 'app:get-info',
   desktopStatus: 'desktop:status',
   searchQuery: 'search:query',
+  updatesStatus: 'updates:status',
+  updatesCheck: 'updates:check',
+  updatesDownload: 'updates:download',
+  updatesInstall: 'updates:install',
   backupList: 'backup:list',
   backupCreate: 'backup:create',
   backupSaveCopy: 'backup:save-copy',
@@ -119,6 +124,7 @@ export interface DesktopStatus {
 export const EVENTS = {
   remindersChanged: 'events:reminders-changed',
   navigate: 'events:navigate',
+  updatesChanged: 'events:updates-changed',
 } as const;
 
 export const NAVIGATION_TARGETS = ['reminders', 'new-task'] as const;
@@ -152,6 +158,17 @@ export interface AscendApi {
   };
   desktop: {
     status: () => Promise<IpcResult<DesktopStatus>>;
+  };
+  updates: {
+    status: () => Promise<IpcResult<UpdateState>>;
+    /** Asks GitHub whether a newer release exists. Nothing is downloaded. */
+    check: () => Promise<IpcResult<UpdateState>>;
+    /** Downloads the newer release that a check found. Nothing is installed yet. */
+    download: () => Promise<IpcResult<UpdateState>>;
+    /** Makes a backup, then closes ASCEND and installs the downloaded release. */
+    install: () => Promise<IpcResult<null>>;
+    /** Runs whenever the update state changes. Returns a function that stops listening. */
+    onChanged: (listener: (state: UpdateState) => void) => () => void;
   };
   search: {
     /** Finds tasks, projects, goals, milestones and habits matching the text. */

@@ -49,6 +49,7 @@ import type { ReminderService } from '../services/reminder-service';
 import type { SearchService } from '../services/search-service';
 import type { SettingsService } from '../services/settings-service';
 import type { TaskService } from '../services/task-service';
+import type { UpdateService } from '../updater';
 import { isTrustedUrl } from '../trusted-origin';
 import { AppError } from '../errors';
 import { createHandler } from './create-handler';
@@ -73,6 +74,7 @@ export interface BackupActions {
 
 interface Dependencies {
   search: SearchService;
+  updates: UpdateService;
   backup: BackupService;
   backupActions: BackupActions;
   desktopStatus: () => DesktopStatus;
@@ -94,6 +96,7 @@ interface Dependencies {
 export function registerIpcHandlers(dependencies: Dependencies) {
   const {
     search,
+    updates,
     backup,
     backupActions,
     desktopStatus,
@@ -134,6 +137,12 @@ export function registerIpcHandlers(dependencies: Dependencies) {
   handle(IPC.settingsReset, noInput, () => changed(settings.reset()));
   handle(IPC.desktopStatus, noInput, () => desktopStatus());
   handle(IPC.searchQuery, searchQuerySchema, (text) => search.search(text));
+  // Updates take no input from the window: what is checked, downloaded and installed is fixed by the
+  // installed copy's own update settings.
+  handle(IPC.updatesStatus, noInput, () => updates.get());
+  handle(IPC.updatesCheck, noInput, () => updates.check());
+  handle(IPC.updatesDownload, noInput, () => updates.download());
+  handle(IPC.updatesInstall, noInput, () => updates.install());
 
   // Files the person picked in a dialog this session. Only these and the backup folder can be restored.
   const chosenFiles = new Set<string>();
