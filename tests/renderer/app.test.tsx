@@ -14,6 +14,9 @@ import { openDatabase, type Db } from '../../src/main/db/database';
 import { createHandler } from '../../src/main/ipc/create-handler';
 import { CategoryRepository } from '../../src/main/repositories/category-repository';
 import { CategoryService } from '../../src/main/services/category-service';
+import { BlockService } from '../../src/main/services/block-service';
+import { blockInputSchema } from '../../src/shared/blocks';
+import { useBlocks } from '../../src/renderer/src/stores/blocks';
 import { AnalyticsService } from '../../src/main/services/analytics-service';
 import { SearchService } from '../../src/main/services/search-service';
 import { searchQuerySchema } from '../../src/shared/search';
@@ -60,7 +63,7 @@ import {
   habitInputSchema,
   habitUpdateSchema,
 } from '../../src/shared/habits';
-import { toDateKey } from '../../src/shared/dates';
+import { addDays, toDateKey } from '../../src/shared/dates';
 import { analyticsRangeSchema } from '../../src/shared/analytics';
 import { snoozeSchema } from '../../src/shared/reminders';
 import { DEFAULT_SETTINGS, type Settings } from '../../src/shared/settings';
@@ -99,6 +102,7 @@ let service: TaskService;
 let reminderService: ReminderService;
 let projectService: ProjectService;
 let habitService: HabitService;
+let blockService: BlockService;
 let analyticsService: AnalyticsService;
 let searchService: SearchService;
 let backupService: BackupService;
@@ -114,6 +118,7 @@ function createTaskBridge() {
   reminderService = new ReminderService(db);
   projectService = new ProjectService(db);
   habitService = new HabitService(db);
+  blockService = new BlockService(db);
   analyticsService = new AnalyticsService(db);
   searchService = new SearchService(db);
   backupDir = mkdtempSync(join(tmpdir(), 'ascend-ui-'));
@@ -188,6 +193,9 @@ function createTaskBridge() {
     return { opened: true };
   });
   const chooseFile = call(none, () => null);
+  const blocksList = call(none, () => blockService.list());
+  const blocksSet = call(blockInputSchema, (input) => blockService.set(input));
+  const blocksClear = call(idSchema, (id) => blockService.clear(id));
   const h = habitService;
   const habitsSnapshot = call(none, () => h.snapshot());
   const habitCreate = call(habitInputSchema, (input) => h.create(input));
@@ -227,6 +235,11 @@ function createTaskBridge() {
       createProject: (request) => tplUse(request),
     },
     links: { open: (id) => linkOpen(id), chooseFile: () => chooseFile() },
+    blocks: {
+      list: () => blocksList(),
+      set: (input) => blocksSet(input),
+      clear: (taskId) => blocksClear(taskId),
+    },
     habits: {
       snapshot: () => habitsSnapshot(),
       create: (input) => habitCreate(input),
@@ -271,6 +284,7 @@ function createTaskBridge() {
     | 'templates'
     | 'links'
     | 'habits'
+    | 'blocks'
   >;
 }
 
@@ -407,6 +421,7 @@ beforeEach(() => {
   useUpdates.setState({ state: null, busy: false });
   Object.assign(updateDriver, { latest: null, failWith: null, installs: 0, backups: 0 });
   useNavigation.setState({ page: 'overview' });
+  useBlocks.setState({ status: 'loading', blocks: [], error: null });
   useToasts.setState({ toasts: [] });
   useTasks.setState({ status: 'loading', tasks: [], categories: [], error: null });
   openedLinks.length = 0;
@@ -422,7 +437,7 @@ beforeEach(() => {
     view: 'month',
     anchor: toDateKey(new Date()),
     moved: null,
-    layers: { deadline: true, reminder: true, milestone: true, habit: true },
+    layers: { deadline: true, block: true, reminder: true, milestone: true, habit: true },
   });
   useToasts.setState({ toasts: [] });
   useHabits.setState({ status: 'loading', habits: [], logs: [], error: null });
@@ -460,7 +475,7 @@ describe('ASCEND shell', () => {
     const nav = screen.getByRole('navigation', { name: 'Main' });
     await user.click(within(nav).getByRole('button', { name: 'My Tasks' }));
     expect(title()).toHaveTextContent('My Tasks');
-    await user.keyboard('{Control>}3{/Control}');
+    await user.keyboard('{Control>}4{/Control}');
     expect(title()).toHaveTextContent('Calendar');
     await user.keyboard('{Control>},{/Control}');
     expect(title()).toHaveTextContent('Settings');
@@ -545,7 +560,7 @@ describe('ASCEND shell', () => {
 describe('tasks', () => {
   const openTasks = async () => {
     const user = await start();
-    await user.keyboard('{Control>}2{/Control}');
+    await user.keyboard('{Control>}3{/Control}');
     return user;
   };
   const editor = () => screen.getByRole('dialog', { name: /task$/ });
@@ -601,7 +616,7 @@ describe('tasks', () => {
     const user = await openTasks();
     await user.click(await screen.findByRole('button', { name: 'Complete Submit form' }));
     expect(await screen.findByText('No tasks here')).toBeInTheDocument();
-    await user.keyboard('{Control>}1{/Control}');
+    await user.keyboard('{Control>}2{/Control}');
     expect(screen.getByRole('list', { name: 'Task summary' })).toHaveTextContent(
       '1Completed today',
     );
@@ -692,7 +707,7 @@ describe('tasks', () => {
     it('shows a deadline on the calendar and opens its task', async () => {
       service.create(taskInput({ title: 'Submit thesis', dueDate: today() }));
       const user = await start();
-      await user.keyboard('{Control>}3{/Control}');
+      await user.keyboard('{Control>}4{/Control}');
       const chip = await screen.findByRole('button', { name: /^Submit thesis\. Deadline/ });
       await user.click(chip);
       expect(await screen.findByRole('dialog', { name: 'Edit task' })).toBeInTheDocument();
@@ -702,7 +717,7 @@ describe('tasks', () => {
     it('switches between month, week and day views and hides a layer', async () => {
       service.create(taskInput({ title: 'Pay fees', dueDate: today(), dueTime: '10:00' }));
       const user = await start();
-      await user.keyboard('{Control>}3{/Control}');
+      await user.keyboard('{Control>}4{/Control}');
       await screen.findByRole('button', { name: /^Pay fees/ });
       for (const view of ['Week', 'Day', 'Month']) {
         await user.click(screen.getByRole('radio', { name: view }));
@@ -735,7 +750,7 @@ describe('tasks', () => {
         second.id,
       );
       const user = await start();
-      await user.keyboard('{Control>}6{/Control}');
+      await user.keyboard('{Control>}7{/Control}');
       expect(title()).toHaveTextContent('Reminders');
 
       await user.click(await screen.findByRole('button', { name: 'Snooze Call the registrar' }));
@@ -839,7 +854,7 @@ describe('tasks', () => {
       return created.id;
     };
     const open = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
-      await user.keyboard('{Control>}4{/Control}');
+      await user.keyboard('{Control>}5{/Control}');
       await user.click(
         await screen.findByRole('button', { name: new RegExp(`^Open project ${name}`) }),
       );
@@ -847,7 +862,7 @@ describe('tasks', () => {
 
     it('creates a goal, then a project under it', async () => {
       const user = await start();
-      await user.keyboard('{Control>}4{/Control}');
+      await user.keyboard('{Control>}5{/Control}');
       expect(title()).toHaveTextContent('Goals & Projects');
       await user.click((await screen.findAllByRole('button', { name: 'New goal' }))[0]!);
       await user.type(screen.getByLabelText('Title'), 'Graduate');
@@ -934,7 +949,7 @@ describe('tasks', () => {
     it('shows milestone deadlines on the calendar and opens the project', async () => {
       seed(today());
       const user = await start();
-      await user.keyboard('{Control>}3{/Control}');
+      await user.keyboard('{Control>}4{/Control}');
       await user.click(await screen.findByRole('button', { name: /^Research\. Milestone/ }));
       expect(title()).toHaveTextContent('Goals & Projects');
       expect(await screen.findByRole('heading', { name: 'Dissertation' })).toBeInTheDocument();
@@ -956,7 +971,7 @@ describe('tasks', () => {
 
     it('creates a project from a built-in template', async () => {
       const user = await start();
-      await user.keyboard('{Control>}4{/Control}');
+      await user.keyboard('{Control>}5{/Control}');
       await user.click(await screen.findByRole('button', { name: 'From template' }));
       const dialog = await screen.findByRole('dialog', { name: 'New project from a template' });
       await user.click(within(dialog).getByRole('button', { name: /^Research paper/ }));
@@ -1163,7 +1178,7 @@ describe('tasks', () => {
     it('shows habit days on the calendar and opens the habit', async () => {
       seed({ name: 'Meditate' });
       const user = await start();
-      await user.keyboard('{Control>}3{/Control}');
+      await user.keyboard('{Control>}4{/Control}');
       const chips = await screen.findAllByRole('button', { name: /^Meditate\. Habit/ });
       expect(chips.length).toBeGreaterThan(3);
       // The layer can be hidden.
@@ -1463,7 +1478,7 @@ describe('phase 8: search, quick actions and keyboard', () => {
   it('moves focus to the page title after navigating, and offers a skip link', async () => {
     const user = await start();
     expect(screen.getByRole('link', { name: 'Skip to content' })).toBeInTheDocument();
-    await user.keyboard('{Control>}2{/Control}');
+    await user.keyboard('{Control>}3{/Control}');
     await waitFor(() => expect(title()).toHaveFocus());
   });
 
@@ -1471,7 +1486,7 @@ describe('phase 8: search, quick actions and keyboard', () => {
     service.create(taskInput({ title: 'Alpha' }));
     service.create(taskInput({ title: 'Bravo' }));
     const user = await start();
-    await user.keyboard('{Control>}2{/Control}');
+    await user.keyboard('{Control>}3{/Control}');
     const list = await screen.findByRole('list', { name: 'Tasks' });
     const openers = within(list).getAllByRole('button', { name: /^(Alpha|Bravo)/ });
     openers[0]!.focus();
@@ -1495,7 +1510,7 @@ describe('phase 8: search, quick actions and keyboard', () => {
     }
     const user = await start();
     const began = performance.now();
-    await user.keyboard('{Control>}2{/Control}');
+    await user.keyboard('{Control>}3{/Control}');
     const list = await screen.findByRole('list', { name: 'Tasks' });
     expect(within(list).getAllByRole('listitem').length).toBe(100);
     expect(performance.now() - began).toBeLessThan(5000);
@@ -1505,7 +1520,7 @@ describe('phase 8: search, quick actions and keyboard', () => {
     it('moves a deadline one day with Alt+Right and can undo it', async () => {
       const created = service.create(taskInput({ title: 'Submit thesis', dueDate: todayKey() }));
       const user = await start();
-      await user.keyboard('{Control>}3{/Control}');
+      await user.keyboard('{Control>}4{/Control}');
       const chip = await screen.findByRole('button', { name: /^Submit thesis\. Deadline/ });
       chip.focus();
       await user.keyboard('{Alt>}{ArrowRight}{/Alt}');
@@ -1522,12 +1537,16 @@ describe('phase 8: search, quick actions and keyboard', () => {
     it('reschedules a deadline dropped on another day', async () => {
       const created = service.create(taskInput({ title: 'Pay fees', dueDate: todayKey() }));
       const user = await start();
-      await user.keyboard('{Control>}3{/Control}');
+      await user.keyboard('{Control>}4{/Control}');
       await screen.findByRole('button', { name: /^Pay fees/ });
       await user.click(screen.getByRole('radio', { name: 'Week' }));
       const cells = screen.getAllByRole('gridcell');
       const target = cells.find((cell) => !cell.textContent?.includes('Pay fees'))!;
-      const transfer = { types: [TASK_MIME], getData: () => created.id, dropEffect: 'move' };
+      const transfer = {
+        types: [TASK_MIME],
+        getData: (type: string) => (type === TASK_MIME ? created.id : ''),
+        dropEffect: 'move',
+      };
       fireEvent.dragOver(target, { dataTransfer: transfer });
       fireEvent.drop(target, { dataTransfer: transfer });
       await waitFor(() =>
@@ -1537,7 +1556,7 @@ describe('phase 8: search, quick actions and keyboard', () => {
 
     it('adds a task on a chosen day from the month view', async () => {
       const user = await start();
-      await user.keyboard('{Control>}3{/Control}');
+      await user.keyboard('{Control>}4{/Control}');
       const add = (await screen.findAllByRole('button', { name: /^Add a task on/ }))[0]!;
       await user.click(add);
       const dialog = await screen.findByRole('dialog', { name: /task$/ });
@@ -1584,7 +1603,7 @@ describe('phase 8: search, quick actions and keyboard', () => {
   describe('project templates', () => {
     it('duplicates a built-in template, renames the copy and removes it', async () => {
       const user = await start();
-      await user.keyboard('{Control>}4{/Control}');
+      await user.keyboard('{Control>}5{/Control}');
       await user.click(await screen.findByRole('button', { name: 'From template' }));
       const dialog = await screen.findByRole('dialog', { name: 'New project from a template' });
       await user.click(
@@ -1719,13 +1738,15 @@ describe('phase 8: accessibility', () => {
   };
 
   it.each([
-    ['1', 'Overview'],
-    ['2', 'My Tasks'],
-    ['3', 'Calendar'],
-    ['4', 'Goals & Projects'],
-    ['5', 'My Habits'],
-    ['6', 'Reminders'],
-    ['7', 'Analytics'],
+    ['1', 'Today'],
+    ['2', 'Overview'],
+    ['3', 'My Tasks'],
+    ['4', 'Calendar'],
+    ['5', 'Goals & Projects'],
+    ['6', 'My Habits'],
+    ['7', 'Reminders'],
+    ['8', 'Analytics'],
+    ['9', 'Weekly Review'],
     [',', 'Settings'],
   ])('has no detectable violations on page %s (%s)', async (key, name) => {
     service.create(taskInput({ title: 'Submit thesis', dueDate: '2030-01-07' }));
@@ -1745,5 +1766,169 @@ describe('phase 8: accessibility', () => {
     await user.keyboard(keys);
     await screen.findByRole('dialog');
     expect(await violations()).toEqual([]);
+  });
+});
+
+describe('version 1.2: daily plan', () => {
+  const today = () => toDateKey(new Date());
+  const inDays = (days: number) => addDays(today(), days);
+  const goTo = async (page: 'Today' | 'Weekly Review') => {
+    const user = await start();
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    await user.click(within(nav).getByRole('button', { name: page }));
+    await screen.findByRole('heading', { level: 1, name: page });
+    return user;
+  };
+
+  it('lists today’s tasks in a suggested order, with the reason', async () => {
+    service.create(taskInput({ title: 'Due now', dueDate: today() }));
+    service.create(taskInput({ title: 'Way late', dueDate: inDays(-3) }));
+    await goTo('Today');
+    const list = await screen.findByRole('list', { name: 'Suggested order' });
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent('Way late');
+    expect(rows[0]).toHaveTextContent('Overdue by 3 days');
+    expect(rows[1]).toHaveTextContent('Due now');
+    expect(screen.getByText('1 task has slipped past its deadline.')).toBeInTheDocument();
+  });
+
+  it('shows a calm empty state when nothing needs doing', async () => {
+    await goTo('Today');
+    expect(await screen.findByText('Nothing needs you today')).toBeInTheDocument();
+  });
+
+  it('plans time for a task from Today and shows it on the timeline', async () => {
+    const created = service.create(taskInput({ title: 'Write essay', dueDate: today() }));
+    const user = await goTo('Today');
+    await user.click(await screen.findByRole('button', { name: 'Plan time for Write essay' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Plan time' });
+    fireEvent.change(within(dialog).getByLabelText('Start'), { target: { value: '15:00' } });
+    await user.selectOptions(within(dialog).getByLabelText('Length'), '90');
+    await user.click(within(dialog).getByRole('button', { name: 'Plan time' }));
+    await waitFor(() =>
+      expect(blockService.list()).toMatchObject([
+        { taskId: created.id, start: '15:00', minutes: 90, date: today() },
+      ]),
+    );
+    const timeline = await screen.findByRole('list', { name: 'Today’s timeline' });
+    expect(timeline).toHaveTextContent('15:00–16:30');
+    expect(service.list()[0]!.dueDate).toBe(today());
+  });
+
+  it('warns when planned time overlaps but still saves it', async () => {
+    const a = service.create(taskInput({ title: 'First', dueDate: today() }));
+    const b = service.create(taskInput({ title: 'Second', dueDate: today() }));
+    blockService.set({ taskId: a.id, date: today(), start: '15:00', minutes: 60 });
+    const user = await goTo('Today');
+    await user.click(await screen.findByRole('button', { name: 'Plan time for Second' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Plan time' });
+    fireEvent.change(within(dialog).getByLabelText('Start'), { target: { value: '15:30' } });
+    expect(within(dialog).getByRole('status')).toHaveTextContent(/Overlaps First/);
+    await user.click(within(dialog).getByRole('button', { name: 'Plan time' }));
+    await waitFor(() => expect(blockService.list()).toHaveLength(2));
+    expect(blockService.list().some((block) => block.taskId === b.id)).toBe(true);
+  });
+
+  it('refuses a block that would run past midnight', async () => {
+    service.create(taskInput({ title: 'Late work', dueDate: today() }));
+    const user = await goTo('Today');
+    await user.click(await screen.findByRole('button', { name: 'Plan time for Late work' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Plan time' });
+    fireEvent.change(within(dialog).getByLabelText('Start'), { target: { value: '23:30' } });
+    await user.selectOptions(within(dialog).getByLabelText('Length'), '60');
+    expect(within(dialog).getByRole('button', { name: 'Plan time' })).toBeDisabled();
+    expect(within(dialog).getByText(/past midnight/)).toBeInTheDocument();
+  });
+
+  it('plans a task by dropping it on an hour of the day view, and moves it with the keyboard', async () => {
+    const created = service.create(taskInput({ title: 'Deep work' }));
+    const user = await start();
+    await user.keyboard('{Control>}4{/Control}');
+    await user.click(await screen.findByRole('radio', { name: 'Day' }));
+    const tray = await screen.findByRole('list', { name: 'Tasks to plan' });
+    expect(tray).toHaveTextContent('Deep work');
+    const row = document.querySelector<HTMLElement>('[data-hour="14"]')!;
+    const transfer = {
+      types: [TASK_MIME],
+      getData: (type: string) => (type === TASK_MIME ? created.id : ''),
+      dropEffect: 'move',
+    };
+    fireEvent.dragOver(row, { dataTransfer: transfer });
+    fireEvent.drop(row, { dataTransfer: transfer });
+    await waitFor(() =>
+      expect(blockService.list()).toMatchObject([
+        { taskId: created.id, start: '14:00', minutes: 60 },
+      ]),
+    );
+    const chip = await screen.findByRole('button', { name: /^Deep work\. Planned time/ });
+    chip.focus();
+    await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
+    await waitFor(() => expect(blockService.list()[0]!.start).toBe('14:30'));
+    await user.keyboard('{Delete}');
+    await waitFor(() => expect(blockService.list()).toEqual([]));
+  });
+
+  it('lists what slipped and moves one task to tomorrow', async () => {
+    const created = service.create(taskInput({ title: 'Send invoice', dueDate: inDays(-2) }));
+    const user = await goTo('Weekly Review');
+    const list = await screen.findByRole('list', { name: 'Slipped tasks' });
+    expect(list).toHaveTextContent('2 days late');
+    await user.click(within(list).getByRole('button', { name: 'Move Send invoice to tomorrow' }));
+    await waitFor(() =>
+      expect(service.list().find((item) => item.id === created.id)?.dueDate).toBe(inDays(1)),
+    );
+    expect(await screen.findByText('Nothing slipped')).toBeInTheDocument();
+  });
+
+  it('moves every slipped task at once and undoes it in one step', async () => {
+    const a = service.create(taskInput({ title: 'A', dueDate: inDays(-1) }));
+    const b = service.create(taskInput({ title: 'B', dueDate: inDays(-4) }));
+    const user = await goTo('Weekly Review');
+    await user.click(await screen.findByRole('button', { name: /All to today/ }));
+    await waitFor(() =>
+      expect(service.list().map((item) => item.dueDate)).toEqual([today(), today()]),
+    );
+    await user.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => {
+      const due = (id: string) => service.list().find((item) => item.id === id)?.dueDate;
+      expect([due(a.id), due(b.id)]).toEqual([inDays(-1), inDays(-4)]);
+    });
+  });
+
+  it('offers to plan a missed block again today', async () => {
+    const created = service.create(taskInput({ title: 'Study' }));
+    blockService.set({ taskId: created.id, date: inDays(1), start: '09:00', minutes: 45 });
+    db.prepare('UPDATE task_blocks SET block_date = ? WHERE task_id = ?').run(
+      inDays(-2),
+      created.id,
+    );
+    const user = await goTo('Weekly Review');
+    await user.click(
+      await screen.findByRole('button', { name: 'Move planned time for Study to today' }),
+    );
+    await waitFor(() =>
+      expect(blockService.list()[0]).toMatchObject({ date: today(), minutes: 45 }),
+    );
+  });
+
+  it('has no accessibility violations on Today and the Weekly Review', async () => {
+    service.create(taskInput({ title: 'Due now', dueDate: today() }));
+    service.create(taskInput({ title: 'Late', dueDate: inDays(-2) }));
+    const user = await goTo('Today');
+    await screen.findByRole('list', { name: 'Suggested order' });
+    const check = async () =>
+      (
+        await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })
+      ).violations.map(
+        (item) => `${item.id}: ${item.nodes.map((node) => node.target.join(' ')).join(' | ')}`,
+      );
+    expect(await check()).toEqual([]);
+    await user.click(
+      within(screen.getByRole('navigation', { name: 'Main' })).getByRole('button', {
+        name: 'Weekly Review',
+      }),
+    );
+    await screen.findByRole('list', { name: 'Slipped tasks' });
+    expect(await check()).toEqual([]);
   });
 });

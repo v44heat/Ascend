@@ -6,6 +6,7 @@ import { SegmentedControl } from '../../components/ui/SegmentedControl';
 import { cn } from '../../lib/cn';
 import { useNow } from '../../lib/useNow';
 import { useCalendar, type CalendarLayer } from '../../stores/calendar';
+import { useBlocks } from '../../stores/blocks';
 import { useHabits } from '../../stores/habits';
 import { useProjects } from '../../stores/projects';
 import { useTasks } from '../../stores/tasks';
@@ -69,18 +70,21 @@ function CalendarContent() {
   const projects = useProjects((state) => state.projects);
   const habits = useHabits((state) => state.habits);
   const habitLogs = useHabits((state) => state.logs);
+  const blocks = useBlocks((state) => state.blocks);
   const { view, anchor, layers, setView, shift, today, toggleLayer } = useCalendar();
 
   const events = useMemo(
     () =>
       groupByDate(
-        buildEvents(tasks, now, projects, {
-          habits,
-          logs: habitLogs,
-          ...visibleRange(view, anchor),
-        }).filter((event) => layers[event.kind]),
+        buildEvents(
+          tasks,
+          now,
+          projects,
+          { habits, logs: habitLogs, ...visibleRange(view, anchor) },
+          blocks,
+        ).filter((event) => layers[event.kind]),
       ),
-    [tasks, projects, habits, habitLogs, now, layers, view, anchor],
+    [tasks, projects, habits, habitLogs, blocks, now, layers, view, anchor],
   );
   const hasDates =
     tasks.some((task) => task.dueDate) ||
@@ -115,6 +119,7 @@ function CalendarContent() {
           active={layers.deadline}
           onToggle={() => toggleLayer('deadline')}
         />
+        <LayerToggle kind="block" active={layers.block} onToggle={() => toggleLayer('block')} />
         <LayerToggle
           kind="reminder"
           active={layers.reminder}

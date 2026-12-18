@@ -1,5 +1,6 @@
 import {
   BellRing,
+  CalendarCheck,
   CalendarDays,
   ChartColumn,
   DatabaseBackup,
@@ -8,11 +9,13 @@ import {
   ListChecks,
   Repeat,
   Settings,
+  Sun,
   Target,
   type LucideIcon,
 } from 'lucide-react';
 
 export type PageId =
+  | 'today'
   | 'overview'
   | 'tasks'
   | 'calendar'
@@ -20,6 +23,7 @@ export type PageId =
   | 'habits'
   | 'reminders'
   | 'analytics'
+  | 'review'
   | 'settings'
   | 'backup'
   | 'about';
@@ -33,6 +37,13 @@ export interface PageDefinition {
 }
 
 export const PAGES: readonly PageDefinition[] = [
+  {
+    id: 'today',
+    label: 'Today',
+    icon: Sun,
+    group: 'primary',
+    summary: 'What to do now, in a suggested order.',
+  },
   {
     id: 'overview',
     label: 'Overview',
@@ -81,6 +92,13 @@ export const PAGES: readonly PageDefinition[] = [
     icon: ChartColumn,
     group: 'primary',
     summary: 'How your work trends over time.',
+  },
+  {
+    id: 'review',
+    label: 'Weekly Review',
+    icon: CalendarCheck,
+    group: 'primary',
+    summary: 'What slipped this week, and where to move it.',
   },
   {
     id: 'settings',

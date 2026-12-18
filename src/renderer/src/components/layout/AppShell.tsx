@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { CommandPalette } from '../../features/search/CommandPalette';
+import { PlanDialog } from '../../features/plan/PlanDialog';
 import { ShortcutsDialog } from '../../features/search/ShortcutsDialog';
 import { TaskEditor } from '../../features/tasks/TaskEditor';
 import { useShortcuts } from '../../lib/useShortcuts';
@@ -8,6 +9,7 @@ import { useOverlays } from '../../stores/overlays';
 import { PAGES } from '../../navigation';
 import { useSettings } from '../../stores/settings';
 import { useTaskView } from '../../stores/taskView';
+import { useBlocks } from '../../stores/blocks';
 import { useHabits } from '../../stores/habits';
 import { useProjects } from '../../stores/projects';
 import { useReminders } from '../../stores/reminders';
@@ -39,6 +41,8 @@ export function AppShell() {
   useEffect(() => void loadProjects(), [loadProjects]);
   const loadHabits = useHabits((state) => state.load);
   useEffect(() => void loadHabits(), [loadHabits]);
+  const loadBlocks = useBlocks((state) => state.load);
+  useEffect(() => void loadBlocks(), [loadBlocks]);
   const loadUpdates = useUpdates((state) => state.load);
   const applyUpdate = useUpdates((state) => state.apply);
   useEffect(() => {
@@ -98,6 +102,7 @@ export function AppShell() {
         </main>
       </div>
       <TaskEditor />
+      <PlanDialog />
       {searching && <CommandPalette onClose={() => useOverlays.getState().closeSearch()} />}
       {helping && <ShortcutsDialog onClose={() => useOverlays.getState().setHelping(false)} />}
     </div>

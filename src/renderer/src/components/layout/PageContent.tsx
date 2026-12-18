@@ -4,9 +4,11 @@ import { AboutPage } from '../../features/about/AboutPage';
 import { HabitsPage } from '../../features/habits/HabitsPage';
 import { OverviewPage } from '../../features/overview/OverviewPage';
 import { ProjectsPage } from '../../features/projects/ProjectsPage';
+import { ReviewPage } from '../../features/review/ReviewPage';
 import { RemindersPage } from '../../features/reminders/RemindersPage';
 import { SettingsPage } from '../../features/settings/SettingsPage';
 import { TasksPage } from '../../features/tasks/TasksPage';
+import { TodayPage } from '../../features/today/TodayPage';
 import type { PageId } from '../../navigation';
 import { Skeleton } from '../ui/Skeleton';
 
@@ -33,6 +35,10 @@ function Loading() {
 
 export function PageContent({ page }: { page: PageId }) {
   switch (page) {
+    case 'today':
+      return <TodayPage />;
+    case 'review':
+      return <ReviewPage />;
     case 'overview':
       return <OverviewPage />;
     case 'tasks':

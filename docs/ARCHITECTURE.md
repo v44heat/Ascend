@@ -306,3 +306,15 @@ dependency added later that really needs its install script must be rebuilt by n
 
 Forms use React Hook Form with the shared Zod schemas. Recharts is added with analytics in Phase 6. `axe-core` (development only) checks accessibility in
 the component tests.
+
+## Daily plan (version 1.2)
+
+Planned time is one table, `task_blocks` (migration 6): at most one row per task, holding a day, a
+start and a length, and deleted with its task. It is separate from the deadline, so planning a task
+never changes when it is due. `main/services/block-service.ts` is the only writer.
+
+The suggested order, today's timeline and the weekly review are not stored. `shared/planning.ts`
+works them out from the tasks, planned time, habits and milestones each time a page is shown, so the
+screens and the tests use the same rules. Today and Weekly Review (`features/today`,
+`features/review`) only render that result; the Plan time dialog (`features/plan`) and the Day view
+call the blocks store, which talks to the three `blocks:*` channels.

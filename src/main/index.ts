@@ -26,6 +26,7 @@ import { CategoryRepository } from './repositories/category-repository';
 import { SettingsRepository } from './repositories/settings-repository';
 import { CategoryService } from './services/category-service';
 import { AnalyticsService } from './services/analytics-service';
+import { BlockService } from './services/block-service';
 import { HabitService } from './services/habit-service';
 import { ProjectService } from './services/project-service';
 import { ReminderScheduler } from './services/reminder-scheduler';
@@ -230,6 +231,7 @@ async function start() {
   registerIpcHandlers({
     search: new SearchService(database),
     updates,
+    blocks: new BlockService(database),
     backup,
     backupActions: {
       chooseBackupFile: async () => {

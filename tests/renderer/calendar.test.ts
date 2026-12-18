@@ -133,6 +133,7 @@ describe('calendar events', () => {
       kind: 'habit' as const,
       date: '2026-12-10',
       time: null,
+      end: null,
       title: id,
       taskId: null,
       projectId: null,
