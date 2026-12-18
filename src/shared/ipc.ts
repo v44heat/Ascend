@@ -22,6 +22,7 @@ import type {
 } from './backup';
 import type { SearchResult } from './search';
 import type { Settings, SettingsPatch } from './settings';
+import type { BlockInput, TaskBlock } from './blocks';
 import type { UpdateState } from './updates';
 import type {
   ActivityEntry,
@@ -42,6 +43,9 @@ export const IPC = {
   appGetInfo: 'app:get-info',
   desktopStatus: 'desktop:status',
   searchQuery: 'search:query',
+  blocksList: 'blocks:list',
+  blocksSet: 'blocks:set',
+  blocksClear: 'blocks:clear',
   updatesStatus: 'updates:status',
   updatesCheck: 'updates:check',
   updatesDownload: 'updates:download',
@@ -158,6 +162,12 @@ export interface AscendApi {
   };
   desktop: {
     status: () => Promise<IpcResult<DesktopStatus>>;
+  };
+  blocks: {
+    list: () => Promise<IpcResult<TaskBlock[]>>;
+    /** Plans time for a task, or moves the time it already has. */
+    set: (input: BlockInput) => Promise<IpcResult<TaskBlock>>;
+    clear: (taskId: string) => Promise<IpcResult<null>>;
   };
   updates: {
     status: () => Promise<IpcResult<UpdateState>>;

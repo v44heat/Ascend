@@ -3,7 +3,7 @@
 An offline-first personal productivity and life management app for Windows. No account, no cloud
 service, no telemetry.
 
-**Status:** version 1.1.0 (the ten build phases are complete; 1.0.0 was the first production release). Adds opt-in update checks from GitHub releases and release signing support. Tasks, a calendar, Windows reminders, goals and projects, habits,
+**Status:** version 1.2.0 (the ten build phases are complete; 1.0.0 was the first production release). Adds a Today page with a suggested order, time-blocking on the calendar and a Weekly Review, on top of opt-in update checks from GitHub releases. Tasks, a calendar, Windows reminders, goals and projects, habits,
 analytics, desktop integration, backup and restore, search and keyboard polish, and a tested, security-reviewed core work, stored in a
 local SQLite database.
 
@@ -98,7 +98,7 @@ first time the app is run.
 | Ctrl N     | Add a task                                                             |
 | Ctrl Enter | Save the task being edited                                             |
 | Ctrl B     | Collapse or expand the sidebar                                         |
-| Ctrl 1 – 7 | Open a main page, in sidebar order                                     |
+| Ctrl 1 – 9 | Open a main page, in sidebar order                                     |
 | Ctrl ,     | Open Settings                                                          |
 | Ctrl Alt A | Add a task from any program (can be changed or turned off in Settings) |
 
@@ -120,6 +120,7 @@ data by hand, close ASCEND first. Use **Backup & Restore** in the app to make ba
 - [Release guide](docs/RELEASE.md)
 - [Updates and signing](docs/UPDATES.md)
 - [Version 1.1: signing and updates](docs/VERSION-1.1.md)
+- [Version 1.2: daily plan and weekly review](docs/VERSION-1.2.md)
 - [Changelog](CHANGELOG.md)
 - [Phase 1: foundation and design system](docs/PHASE-01.md)
 - [Phase 2: database and task management](docs/PHASE-02.md)

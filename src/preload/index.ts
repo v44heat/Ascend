@@ -22,6 +22,11 @@ const api: AscendApi = {
   desktop: {
     status: () => invoke(IPC.desktopStatus),
   },
+  blocks: {
+    list: () => invoke(IPC.blocksList),
+    set: (input) => invoke(IPC.blocksSet, input),
+    clear: (taskId) => invoke(IPC.blocksClear, taskId),
+  },
   updates: {
     status: () => invoke(IPC.updatesStatus),
     check: () => invoke(IPC.updatesCheck),

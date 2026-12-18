@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { IPC, type AppInfo, type DesktopStatus, type IpcChannel } from '../../shared/ipc';
 import { analyticsRangeSchema } from '../../shared/analytics';
 import { backupPathSchema } from '../../shared/backup';
+import { blockInputSchema } from '../../shared/blocks';
 import { searchQuerySchema } from '../../shared/search';
 import {
   checkInSchema,
@@ -49,6 +50,7 @@ import type { ReminderService } from '../services/reminder-service';
 import type { SearchService } from '../services/search-service';
 import type { SettingsService } from '../services/settings-service';
 import type { TaskService } from '../services/task-service';
+import type { BlockService } from '../services/block-service';
 import type { UpdateService } from '../updater';
 import { isTrustedUrl } from '../trusted-origin';
 import { AppError } from '../errors';
@@ -75,6 +77,7 @@ export interface BackupActions {
 interface Dependencies {
   search: SearchService;
   updates: UpdateService;
+  blocks: BlockService;
   backup: BackupService;
   backupActions: BackupActions;
   desktopStatus: () => DesktopStatus;
@@ -97,6 +100,7 @@ export function registerIpcHandlers(dependencies: Dependencies) {
   const {
     search,
     updates,
+    blocks,
     backup,
     backupActions,
     desktopStatus,
@@ -137,6 +141,9 @@ export function registerIpcHandlers(dependencies: Dependencies) {
   handle(IPC.settingsReset, noInput, () => changed(settings.reset()));
   handle(IPC.desktopStatus, noInput, () => desktopStatus());
   handle(IPC.searchQuery, searchQuerySchema, (text) => search.search(text));
+  handle(IPC.blocksList, noInput, () => blocks.list());
+  handle(IPC.blocksSet, blockInputSchema, (input) => blocks.set(input));
+  handle(IPC.blocksClear, idSchema, (taskId) => blocks.clear(taskId));
   // Updates take no input from the window: what is checked, downloaded and installed is fixed by the
   // installed copy's own update settings.
   handle(IPC.updatesStatus, noInput, () => updates.get());

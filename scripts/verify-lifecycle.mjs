@@ -57,7 +57,7 @@ const ok = (name, cond, detail) => {
 let exe = install('install-a');
 ok('data folder absent before first start', !existsSync(data));
 await run(exe, 'First task');
-ok('clean install creates database at schema 5', read().version === 5, JSON.stringify(read()));
+ok('clean install creates database at schema 6', read().version === 6, JSON.stringify(read()));
 // 2. Upgrade: the program files are replaced, data untouched.
 rmSync(`${root}/install-a`, { recursive: true });
 exe = install('install-a');
@@ -110,11 +110,11 @@ const after = (() => {
 })();
 ok(
   `old profile v${before[0]} (${before[1]} tasks) migrates to v${after[0]} with data intact`,
-  after[0] === 5 && after[1] === before[1],
+  after[0] === 6 && after[1] === before[1],
 );
 ok(
   'a copy of the old database was kept',
-  existsSync(`${old}/ASCEND/ascend.db.before-v5`),
+  existsSync(`${old}/ASCEND/ascend.db.before-v6`),
   readdirSync(`${old}/ASCEND`)
     .filter((f) => f.startsWith('ascend.db'))
     .join(' '),

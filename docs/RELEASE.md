@@ -43,7 +43,7 @@ Use a Windows 10 or 11 machine or VM. Back up `%APPDATA%\ASCEND` first if it hol
 1. **Clean install.** With no `%APPDATA%\ASCEND` folder, run the installer. Change the folder on the folder page, finish, and start ASCEND from the desktop shortcut. The Start menu entry and the icon show the ASCEND mark. About shows "Packaged". Create a task, a habit and a reminder.
 2. **Data location.** Close ASCEND (quit from the tray). `%APPDATA%\ASCEND\ascend.db` exists and the install folder holds no data.
 3. **Upgrade.** Raise the version (for example 1.0.1 in `package.json`, `npm run dist`) and run that installer over the first. It offers the same folder, finishes without asking to uninstall first, and your task, habit and reminder are still there. Settings > Apps shows one ASCEND entry with the new version.
-4. **Upgrade from an older phase.** Put a database from an earlier version at `%APPDATA%\ASCEND\ascend.db` before installing. After the first start your data is intact and `ascend.db.before-v5` sits next to it.
+4. **Upgrade from an older phase.** Put a database from an earlier version at `%APPDATA%\ASCEND\ascend.db` before installing. After the first start your data is intact and `ascend.db.before-v6` sits next to it.
 5. **Start with Windows.** Turn it on in Settings, then check Task Manager > Startup shows ASCEND.
 6. **Uninstall.** Settings > Apps > ASCEND > Uninstall. The program folder, desktop and Start menu shortcuts and the Startup entry are gone. `%APPDATA%\ASCEND` and its data are still there.
 7. **Reinstall.** Install again, even into a different folder. Everything from step 1 is back.

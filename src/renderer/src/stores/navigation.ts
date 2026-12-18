@@ -7,6 +7,6 @@ interface NavigationState {
 }
 
 export const useNavigation = create<NavigationState>((set) => ({
-  page: 'overview',
+  page: 'today',
   navigate: (page) => set({ page }),
 }));

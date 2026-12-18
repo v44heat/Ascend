@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { toDateKey } from '../../../shared/dates';
 import { shiftAnchor, type CalendarView } from '../features/calendar/events';
 
-export type CalendarLayer = 'deadline' | 'reminder' | 'milestone' | 'habit';
+export type CalendarLayer = 'deadline' | 'block' | 'reminder' | 'milestone' | 'habit';
 
 interface CalendarState {
   view: CalendarView;
@@ -23,7 +23,7 @@ interface CalendarState {
 export const useCalendar = create<CalendarState>((set, get) => ({
   view: 'month',
   anchor: toDateKey(new Date()),
-  layers: { deadline: true, reminder: true, milestone: true, habit: true },
+  layers: { deadline: true, block: true, reminder: true, milestone: true, habit: true },
   moved: null,
   flash: (taskId) => {
     set({ moved: taskId });

@@ -2,6 +2,19 @@
 
 Dates are release dates. Versions follow the build phases: 0.1.0 to 0.9.0 were the nine development phases, and 1.0.0 is the first production release.
 
+## 1.2.0
+
+A daily plan.
+
+- **Today** is now the page ASCEND opens on. It pulls together what is overdue, due today and planned for today in a suggested order (with a short reason for each), today's timeline of planned time, timed deadlines and reminders, the habits still open, and milestones that are due.
+- **Plan time.** Set aside a day, a start and a length for a task, separately from its deadline. In the Day view, drag a task from the "To plan" strip onto an hour, drag a planned block to move it, or use Alt with the arrow keys (up and down move 30 minutes, left and right move a day) and Delete to remove it. Overlaps are flagged but allowed.
+- **Weekly Review.** What you finished and added in the last seven days, what slipped (move one task or all of them to today, tomorrow or next Monday, with Undo), planned time you did not use, habits for the week and a look at the week ahead.
+- A new **Planned time** layer in the calendar.
+- Sidebar order and shortcuts: Today is Ctrl 1, Overview Ctrl 2, and so on to Weekly Review on Ctrl 9.
+- Database version 6 adds one table for planned time. A copy of your database is kept before the upgrade.
+- Three more channels to the main process (71 in all). See `docs/SECURITY.md`.
+- Documentation: `docs/VERSION-1.2.md`, `docs/RELEASE-NOTES-1.2.0.md`.
+
 ## 1.1.0
 
 Signing and updates.

@@ -1,7 +1,7 @@
 {
   "name": "ascend",
   "productName": "ASCEND",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Offline-first personal productivity and life management for Windows",
   "author": "Vincy",
   "private": true,

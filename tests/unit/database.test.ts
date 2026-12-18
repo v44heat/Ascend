@@ -59,6 +59,23 @@ describe('openDatabase', () => {
     db.close();
   });
 
+  it('adds planned time to a version 5 database without touching its tasks', () => {
+    const before = MIGRATIONS.slice(0, 5);
+    const old = openDatabase(path, before);
+    new TaskService(old).create(taskInput({ title: 'Kept' }));
+    expect(
+      old.prepare("SELECT 1 FROM sqlite_master WHERE name = 'task_blocks'").get(),
+    ).toBeUndefined();
+    old.close();
+
+    const db = openDatabase(path);
+    expect(db.pragma('user_version', { simple: true })).toBe(MIGRATIONS.length);
+    expect(existsSync(`${path}.before-v6`)).toBe(true);
+    expect(new TaskService(db).list().map((task) => task.title)).toEqual(['Kept']);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM task_blocks').get()).toEqual({ n: 0 });
+    db.close();
+  });
+
   it('rolls back a failed migration completely', () => {
     openDatabase(path).close();
     const broken = [...MIGRATIONS, 'CREATE TABLE extra (id INTEGER); NOT SQL;'];
