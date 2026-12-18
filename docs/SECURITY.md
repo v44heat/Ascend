@@ -14,7 +14,7 @@ dictionaries.
 
 ## IPC
 
-There are 68 channels. For each one the main process:
+There are 71 channels. For each one the main process:
 
 1. checks that the sender's URL is the bundled app (or the development server, in development only);
 2. validates the payload with a Zod schema. Channels that take no input reject any input. Unknown
@@ -31,7 +31,9 @@ every channel refuses six kinds of untrusted page and does nothing; every channe
 payloads (path traversal, a Windows path, a polluted object, a 200 KB string, a nested object, wrong
 types) without an internal error; read-only channels refuse any payload; file channels refuse a file
 outside the backup folder, a `..` path and a chosen file that is not a valid backup. The update
-channels refuse any input, refuse a download or install out of order, and back up before installing.
+channels refuse any input, refuse a download or install out of order, and back up before installing. The three planned-time channels validate a block strictly (a task id, a
+day, a start time and a length from 15 minutes to 12 hours that cannot pass midnight, and no other
+keys), and the service refuses unknown, deleted or finished tasks and days that have passed.
 
 ## Data
 

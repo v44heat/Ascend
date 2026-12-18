@@ -61,6 +61,14 @@ Windows-only behaviour (the tray, the system-wide shortcut, Start with Windows, 
 notifications, the installer) cannot run on Linux. `docs/PHASE-09.md` lists the manual steps.
 Colour contrast is judged by eye, because jsdom has no layout engine.
 
+## Version 1.2: daily plan
+
+- **Planning rules (`tests/unit/planning.test.ts`).** The suggested order (overdue, then due today, then planned time, with priority and a passed time of day breaking ties), the reasons shown, the timeline and its clash flags, habits and milestones for today, the weekly review (finished and added counts inside the window, slipped and missed plans, the week ahead) and the reschedule targets including Sunday and Monday.
+- **Planned time (`tests/unit/blocks.test.ts`, `block-service.test.ts`).** Length and midnight limits, overlap, strict input; one block per task, moved when set again, open tasks only, no past days, deleted tasks hidden, the deadline untouched, removal with the task.
+- **Upgrade (`tests/unit/database.test.ts`).** A version 5 database gains the planned-time table with its tasks intact and a `before-v6` copy.
+- **Channels (`tests/unit/ipc-security.test.ts`).** The three planned-time channels refuse malformed blocks, other shapes and untrusted pages.
+- **Window (`tests/renderer/app.test.tsx`).** Today's order and reasons, the empty state, planning time from the dialog, an overlap warning, the midnight limit, dropping a task on an hour and moving it by keyboard, moving slipped tasks one by one and all at once with a single Undo, planning a missed block again, and accessibility checks on Today and the Weekly Review.
+
 ## Version 1.1: updates and release files
 
 - **Update service (`tests/unit/updater.test.ts`).** Starts idle and loads nothing; an unavailable

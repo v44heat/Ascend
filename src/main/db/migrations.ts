@@ -258,4 +258,16 @@ export const MIGRATIONS: readonly string[] = [
     CHECK (recurrence_days BETWEEN 0 AND 127);
   ALTER TABLE tasks ADD COLUMN recurrence_until TEXT;
   `,
+  `
+  -- Version 1.2: planned work time. A task has at most one block: the day, start and length the
+  -- person set aside to work on it. This is separate from the deadline. A block goes with its task.
+  CREATE TABLE task_blocks (
+    task_id    TEXT PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+    block_date TEXT NOT NULL,
+    start_time TEXT NOT NULL,
+    minutes    INTEGER NOT NULL CHECK (minutes BETWEEN 15 AND 720),
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX idx_task_blocks_date ON task_blocks(block_date);
+  `,
 ];

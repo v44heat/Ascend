@@ -10,7 +10,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
       { keys: 'Ctrl K', action: 'Search everything and run commands' },
       { keys: 'Ctrl /', action: 'Show keyboard shortcuts' },
       { keys: 'Ctrl N', action: 'Add a task' },
-      { keys: 'Ctrl 1 – 7', action: 'Open a main page, in sidebar order' },
+      { keys: 'Ctrl 1 – 9', action: 'Open a main page, in sidebar order' },
       { keys: 'Ctrl ,', action: 'Open Settings' },
       { keys: 'Ctrl B', action: 'Collapse or expand the sidebar' },
       { keys: 'Esc', action: 'Close the open dialog or panel' },

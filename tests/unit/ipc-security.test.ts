@@ -13,6 +13,7 @@ import { CategoryService } from '../../src/main/services/category-service';
 import { HabitService } from '../../src/main/services/habit-service';
 import { ProjectService } from '../../src/main/services/project-service';
 import { ReminderService } from '../../src/main/services/reminder-service';
+import { BlockService } from '../../src/main/services/block-service';
 import { SearchService } from '../../src/main/services/search-service';
 import { SettingsService } from '../../src/main/services/settings-service';
 import { TaskService } from '../../src/main/services/task-service';
@@ -68,6 +69,7 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'ascend-ipc-'));
   db = openDatabase(join(dir, 'ascend.db'));
   registerIpcHandlers({
+    blocks: new BlockService(db),
     search: new SearchService(db),
     updates: new UpdateService({
       currentVersion: '1.0.0',
@@ -246,6 +248,7 @@ describe('hostile input from a trusted page', () => {
     IPC.remindersSnapshot,
     IPC.projectsSnapshot,
     IPC.habitsSnapshot,
+    IPC.blocksList,
     IPC.backupList,
     IPC.backupCheckIntegrity,
     IPC.backupInfo,
@@ -304,6 +307,41 @@ describe('hostile input from a trusted page', () => {
     expect((await call(IPC.searchQuery, 'a'.repeat(101))).ok).toBe(false);
     expect((await call(IPC.searchQuery, "'; DROP TABLE tasks; --")).ok).toBe(true);
     expect((await call(IPC.tasksList, undefined)).ok).toBe(true);
+  });
+});
+
+describe('planned time channels', () => {
+  it('refuses malformed blocks and accepts a valid one for a real task', async () => {
+    const created = await call(IPC.tasksCreate, {
+      title: 'Plan me',
+      description: '',
+      categoryId: null,
+      projectId: null,
+      priority: 'medium',
+      status: 'pending',
+      startDate: null,
+      dueDate: null,
+      dueTime: null,
+      recurrence: null,
+      subtasks: [],
+    });
+    expect(created.ok).toBe(true);
+    const taskId = (created as unknown as { data: { id: string } }).data.id;
+    const day = '2999-01-01';
+    for (const bad of [
+      { taskId, date: day, start: '23:30', minutes: 60 },
+      { taskId, date: day, start: '09:00', minutes: 5 },
+      { taskId, date: 'tomorrow', start: '09:00', minutes: 60 },
+      { taskId, date: day, start: '09:00', minutes: 60, admin: true },
+      { taskId: '../../x', date: day, start: '09:00', minutes: 60 },
+    ]) {
+      expect((await call(IPC.blocksSet, bad)).ok).toBe(false);
+    }
+    expect((await call(IPC.blocksSet, { taskId, date: day, start: '09:00', minutes: 60 })).ok).toBe(
+      true,
+    );
+    expect((await call(IPC.blocksClear, 'not-an-id')).ok).toBe(false);
+    expect((await call(IPC.blocksClear, taskId)).ok).toBe(true);
   });
 });
 

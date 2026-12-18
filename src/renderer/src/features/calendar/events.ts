@@ -6,13 +6,15 @@ import {
   toDateKey,
   toTimeKey,
 } from '../../../../shared/dates';
+import type { TaskBlock } from '../../../../shared/blocks';
+import { blockEnd } from '../../../../shared/blocks';
 import { isScheduled } from '../../../../shared/habit-stats';
 import type { Habit, HabitLog } from '../../../../shared/habits';
 import type { Project } from '../../../../shared/projects';
 import type { Task } from '../../../../shared/tasks';
 import { isOpen, isOverdue } from '../tasks/filters';
 
-export type EventKind = 'deadline' | 'reminder' | 'milestone' | 'habit';
+export type EventKind = 'deadline' | 'block' | 'reminder' | 'milestone' | 'habit';
 
 export interface CalendarEvent {
   id: string;
@@ -21,6 +23,8 @@ export interface CalendarEvent {
   date: string;
   /** Local HH:MM, or null for an all-day event. */
   time: string | null;
+  /** Only planned time has an end (HH:MM, or 24:00). */
+  end: string | null;
   title: string;
   /** The task behind the event. `null` for a milestone. */
   taskId: string | null;
@@ -33,7 +37,13 @@ export interface CalendarEvent {
   overdue: boolean;
 }
 
-const KIND_ORDER: Record<EventKind, number> = { deadline: 0, reminder: 1, milestone: 2, habit: 3 };
+const KIND_ORDER: Record<EventKind, number> = {
+  deadline: 0,
+  block: 1,
+  reminder: 2,
+  milestone: 3,
+  habit: 4,
+};
 
 /**
  * Everything that sits on a date: the deadlines of tasks, and the reminders still waiting to go
@@ -44,6 +54,7 @@ export function buildEvents(
   now: Date,
   projects: readonly Project[] = [],
   habitData: HabitEventSource | null = null,
+  blocks: readonly TaskBlock[] = [],
 ): CalendarEvent[] {
   const events: CalendarEvent[] = [];
   for (const task of tasks) {
@@ -54,6 +65,7 @@ export function buildEvents(
         kind: 'deadline',
         date: task.dueDate,
         time: task.dueTime,
+        end: null,
         title: task.title,
         taskId: task.id,
         projectId: null,
@@ -72,6 +84,7 @@ export function buildEvents(
         kind: 'reminder',
         date: toDateKey(moment),
         time: toTimeKey(moment),
+        end: null,
         title: task.title,
         taskId: task.id,
         projectId: null,
@@ -81,6 +94,25 @@ export function buildEvents(
         overdue: false,
       });
     }
+  }
+  const taskById = new Map(tasks.map((task) => [task.id, task]));
+  for (const block of blocks) {
+    const task = taskById.get(block.taskId);
+    if (!task || !isOpen(task)) continue;
+    events.push({
+      id: `block:${task.id}`,
+      kind: 'block',
+      date: block.date,
+      time: block.start,
+      end: blockEnd(block),
+      title: task.title,
+      taskId: task.id,
+      projectId: null,
+      milestoneId: null,
+      habitId: null,
+      done: false,
+      overdue: false,
+    });
   }
   const today = toDateKey(now);
   for (const project of projects) {
@@ -93,6 +125,7 @@ export function buildEvents(
         kind: 'milestone',
         date: milestone.dueDate,
         time: null,
+        end: null,
         title: milestone.title,
         taskId: null,
         projectId: project.id,
@@ -135,6 +168,7 @@ function habitEvents({ habits, logs, from, to }: HabitEventSource): CalendarEven
         kind: 'habit',
         date,
         time: null,
+        end: null,
         title: habit.name,
         taskId: null,
         projectId: null,

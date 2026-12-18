@@ -23,7 +23,7 @@ test('runs securely and keeps preferences across a restart', async () => {
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
 
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Overview');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Today');
   expect(page.url()).toBe('app://ascend/index.html');
   // The spell checker would download dictionaries from the internet.
   expect(await app.evaluate(({ session }) => session.defaultSession.isSpellCheckerEnabled())).toBe(
@@ -43,6 +43,7 @@ test('runs securely and keeps preferences across a restart', async () => {
       'analytics',
       'app',
       'backup',
+      'blocks',
       'categories',
       'desktop',
       'goals',
@@ -94,7 +95,7 @@ test('stores tasks in SQLite and keeps them across a restart', async () => {
   await editor.getByLabel('New subtask').fill('Draft slides');
   await page.keyboard.press('Control+Enter');
   await expect(editor).toBeHidden();
-  await page.keyboard.press('Control+2');
+  await page.keyboard.press('Control+3');
   await page.getByRole('button', { name: 'Complete Prepare presentation' }).click();
   await expect(page.getByText('Task completed')).toBeVisible();
   await app.close();
@@ -103,7 +104,7 @@ test('stores tasks in SQLite and keeps them across a restart', async () => {
   page = await app.firstWindow();
   // Shortcuts are registered once the interface has rendered.
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await page.keyboard.press('Control+2');
+  await page.keyboard.press('Control+3');
   await page.getByRole('button', { name: /^Completed/ }).click();
   await expect(page.getByRole('button', { name: /^Prepare presentation/ })).toBeVisible();
   await app.close();
@@ -155,7 +156,7 @@ test('keeps goals, projects and milestone progress across a restart', async () =
   app = await launch();
   page = await app.firstWindow();
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await page.keyboard.press('Control+4');
+  await page.keyboard.press('Control+5');
   await page.getByRole('button', { name: /^Open project Launch plan, 0 percent/ }).click();
   await page.getByRole('button', { name: 'Mark complete' }).first().click();
   await expect(page.getByRole('progressbar', { name: 'Project progress' })).toHaveAttribute(
@@ -167,7 +168,7 @@ test('keeps goals, projects and milestone progress across a restart', async () =
   app = await launch();
   page = await app.firstWindow();
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await page.keyboard.press('Control+4');
+  await page.keyboard.press('Control+5');
   await expect(
     page.getByRole('button', { name: /^Open project Launch plan, 50 percent/ }),
   ).toBeVisible();
@@ -615,13 +616,15 @@ test('works across every module and never touches the network', async () => {
 
     // Every page opens and shows its own heading without errors.
     const pages = [
-      ['Control+1', 'Overview'],
-      ['Control+2', 'My Tasks'],
-      ['Control+3', 'Calendar'],
-      ['Control+4', 'Goals & Projects'],
-      ['Control+5', 'My Habits'],
-      ['Control+6', 'Reminders'],
-      ['Control+7', 'Analytics'],
+      ['Control+1', 'Today'],
+      ['Control+2', 'Overview'],
+      ['Control+3', 'My Tasks'],
+      ['Control+4', 'Calendar'],
+      ['Control+5', 'Goals & Projects'],
+      ['Control+6', 'My Habits'],
+      ['Control+7', 'Reminders'],
+      ['Control+8', 'Analytics'],
+      ['Control+9', 'Weekly Review'],
       ['Control+,', 'Settings'],
     ] as const;
     for (const [keys, name] of pages) {
@@ -638,7 +641,7 @@ test('works across every module and never touches the network', async () => {
     }
 
     // The same records show up in the calendar, the project and the search.
-    await page.keyboard.press('Control+3');
+    await page.keyboard.press('Control+4');
     // The week view lists every item of a busy day; the month view folds extras into "+ more".
     await page.getByRole('radio', { name: 'Week' }).click();
     await expect(page.getByRole('button', { name: /^Journey task\. Deadline/ })).toBeVisible();
@@ -652,7 +655,7 @@ test('works across every module and never touches the network', async () => {
       await expect(palette.getByRole('option', { name: new RegExp(`^${label}`) })).toBeVisible();
     }
     await page.keyboard.press('Escape');
-    await page.keyboard.press('Control+4');
+    await page.keyboard.press('Control+5');
     await expect(page.getByRole('button', { name: /^Open project Journey project/ })).toBeVisible();
 
     expect(problems).toEqual([]);
